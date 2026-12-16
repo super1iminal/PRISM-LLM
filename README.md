@@ -65,6 +65,9 @@ python src/synthesis_time.py --out out/paper/tables/tab_rq2-synthesis-time.rerun
 # states, transitions and choices of every training and test instance's bare MDP
 python src/state_counts.py
 
+# RQ1: coverage on each controller's own training instances, and bootstrap intervals of Full's lead
+python viz/coverage_stats.py
+
 # the paper's tables and figures from the stored results
 python viz/paper_results.py
 
