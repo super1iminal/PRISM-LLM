@@ -9,11 +9,9 @@ instances: a Full run's training set, a grid-world tree's or PPO policy's traini
 k-th `train_sets` entry), and on Pac-Man and MER the three training instances every compared controller is trained on.
 
 Bootstrap: the statistic is the mean coverage of Full's controllers minus the mean coverage of the other approach's
-controllers, on the test (sealed) or validation instances. Primary interval: a percentile bootstrap with 10,000
+controllers, on the test (sealed) or validation instances. The interval is a percentile bootstrap with 10,000
 resamples (seed 0) that resamples each approach's controllers with replacement, independently of the other approach
-(`budget_transfer.bootstrap_test`). Secondary interval (`*_2level`): each resample also redraws the held-out instances
-with replacement (within each family on the families, where a controller is checked on its own family's members), the
-same draw for both approaches, so it also covers the choice of instances.
+(`budget_transfer.bootstrap_test`).
 
 Usage (from artifact/): python viz/coverage_stats.py
 Writes out/paper/tables/tab_rq1-training-coverage.csv and out/paper/tables/tab_rq1-coverage-ci.csv.
@@ -23,7 +21,6 @@ import sys
 from pathlib import Path
 from typing import Dict, List
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -53,27 +50,6 @@ def held_out_outcomes(sealed: bool) -> pd.DataFrame:
     return df[df.bench.isin(GRID_WORLDS)]
 
 
-def two_level(df: pd.DataFrame, a: str, b: str, rng) -> np.ndarray:
-    """Resampled differences of mean coverage (a minus b), redrawing controllers and held-out instances."""
-    groups = sorted(df.group.unique())
-    targets = {g: np.sort(df[df.group == g].target.unique()) for g in groups}
-    mats = {}
-    for name in (a, b):
-        sub = df[df.approach == name]
-        mats[name] = [(g, sub[sub.group == g].pivot_table(index="list", columns="target", values="certified",
-                                                          aggfunc="mean").reindex(columns=targets[g]))
-                      for g in groups]
-    out = np.empty(REPS)
-    for i in range(REPS):
-        draw = {g: rng.choice(len(targets[g]), len(targets[g])) for g in groups}
-        means = []
-        for name in (a, b):
-            per_list = pd.concat([m.iloc[:, draw[g]].mean(axis=1) for g, m in mats[name]]).to_numpy()
-            means.append(rng.choice(per_list, len(per_list)).mean())
-        out[i] = means[0] - means[1]
-    return out
-
-
 def ci_table() -> pd.DataFrame:
     rows = []
     for split, sealed in (("test", True), ("validation", False)):
@@ -85,14 +61,10 @@ def ci_table() -> pd.DataFrame:
                 if other not in cov:
                     continue
                 diff, lo, hi, _ = bootstrap_test(cov["Full"], cov[other], reps=REPS, level=LEVEL, seed=SEED)
-                d2 = two_level(df[df.bench == bench], "Full", other, np.random.default_rng(SEED))
-                tail = (1 - LEVEL) / 2 * 100
-                lo2, hi2 = np.percentile(d2, [tail, 100 - tail])
                 rows.append({"bench": bench, "split": split, "comparison": f"Full - {other}",
                              "full_mean": cov["Full"].mean(), "full_n": len(cov["Full"]),
                              "other_mean": cov[other].mean(), "other_n": len(cov[other]), "diff": diff,
                              "ci_low": lo, "ci_high": hi, "excludes_0": lo > 0 or hi < 0,
-                             "ci_low_2level": lo2, "ci_high_2level": hi2, "excludes_0_2level": lo2 > 0 or hi2 < 0,
                              "reps": REPS, "level": LEVEL, "seed": SEED})
     return pd.DataFrame(rows)
 
