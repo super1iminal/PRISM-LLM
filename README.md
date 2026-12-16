@@ -8,8 +8,8 @@ This replication package contains the implementation, configurations and results
 - Java 11+ (needed by PRISM)
 - PRISM Model Checker 4.10.1
 - An OpenRouter API key (the LLM runs: Claude Haiku 5.5, GPT-6 Luna, Gemini 3.8 Flash)
-- Optional: Docker, only for the Storm stage of `src/certs.py` (image `movesrwth/storm:stable`). Nothing else uses
-  Storm.
+- Optional: Docker, only for the Storm stage of `src/certs.py` (image `movesrwth/storm:stable`), and `stormpy`, only
+  for `src/state_counts.py` on Pac-Man's lengths 50 and 100. Nothing else uses Storm.
 
 ## Installation
 
@@ -61,6 +61,9 @@ python src/sequential.py configs/sequential/shift_v0.yaml --mode frozen
 
 # synthesis vs. verification time (Fig. 7), measured again into a new file that viz/paper_results.py then reads
 python src/synthesis_time.py --out out/paper/tables/tab_rq2-synthesis-time.rerun.csv
+
+# states, transitions and choices of every training and test instance's bare MDP
+python src/state_counts.py
 
 # the paper's tables and figures from the stored results
 python viz/paper_results.py
