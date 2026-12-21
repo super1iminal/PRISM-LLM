@@ -1,6 +1,6 @@
 """The adaptation manager of the sequential study (src/sequential.py): its synthesis fallback, which serves an episode no
-rule list serves by a certified strategy synthesized for the instance alone (one requirement; with several, PRISM cannot
-export one, so the episode is deferred), and the decisions it leads to."""
+rule list serves by a certified strategy synthesized for the instance alone (an optimal strategy for one requirement, a
+strategy from PRISM's multi-objective query for several), and the decisions it leads to."""
 import shutil
 from types import SimpleNamespace
 
@@ -37,14 +37,18 @@ def test_synthesis_with_one_requirement_deploys_a_certified_optimal_strategy():
 
 
 @needs_prism
-def test_synthesis_with_several_requirements_only_decides_existence():
-    """A grid world's requirements at once: the multi-objective query says a strategy exists, but PRISM cannot export
-    it, so there is nothing to deploy."""
+def test_synthesis_with_several_requirements_deploys_a_certified_joint_strategy():
+    """A grid world's requirements at once: PRISM's multi-objective query at tightened thresholds yields a strategy,
+    which is certified against the original thresholds with about the margin it was tightened by. Tightened beyond
+    what any strategy reaches, the query finds none."""
     cfg = load_config("port_fam_history")
     domain = load_domain("gridworld", cfg.domain.visible_extra)
     instance = domain.load_instances("families_v0.csv")[0]
-    row = synthesize(domain, cfg, sequential.PrismRunner(cfg.prism), instance)
-    assert row["synthesis"] == "exists" and row["synthesis_method"] == "joint query"
+    runner = sequential.PrismRunner(cfg.prism)
+    row = synthesize(domain, cfg, runner, instance, margin=0.01)
+    assert row["synthesis"] == "synthesized" and row["synthesis_method"] in ("interval iteration", "linear programming")
+    assert row["synthesis_margin"] > 0.005 and row["synthesis_states"] > 1
+    assert synthesize(domain, cfg, runner, instance, margin=0.5)["synthesis"] == "none"
 
 
 @pytest.fixture
@@ -60,7 +64,7 @@ def manager(monkeypatch):
         return {"instance": int(instance.id), "rule_list": entry.name, "outcome": "failed", "margin": -0.1,
                 "seconds": 1.0, "model_seconds": 0.5}
 
-    def synthesize(domain, cfg, runner, instance):
+    def synthesize(domain, cfg, runner, instance, **kw):
         calls["synthesize"].append(int(instance.id))
         ok = instance.id == "0"
         return {"synthesis": "synthesized" if ok else "failed", "synthesis_method": "joint query",
@@ -92,15 +96,22 @@ def test_manager_synthesizes_instead_of_deferring(manager, tmp_path, mode):
     assert ("generation_seconds" in episodes) == (mode == "growing")
 
 
-def test_existence_alone_does_not_serve_an_episode(manager, monkeypatch, tmp_path):
-    """Where synthesis only proves that a strategy exists (several requirements), the episode is still deferred."""
+def test_an_uncertified_joint_query_does_not_serve_an_episode(manager, monkeypatch, tmp_path):
+    """Where the joint query finds no strategy or does not finish (several requirements), the episode is deferred, and
+    the study's margin reaches the query."""
     instances, calls = manager
-    monkeypatch.setattr(sequential, "synthesize", lambda *a: {"synthesis": "exists", "synthesis_method": "joint query",
-                                                              "synthesis_seconds": 2.0})
-    run_sequence(study(), Sequence("s", [0, 1]), "frozen", NO_CFG, None, instances, tmp_path)
+    margins = []
+
+    def synthesize(domain, cfg, runner, instance, margin):
+        margins.append(margin)
+        return {"synthesis": "none" if instance.id == "0" else "undecided", "synthesis_method": "joint query",
+                "synthesis_seconds": 2.0}
+
+    monkeypatch.setattr(sequential, "synthesize", synthesize)
+    run_sequence(study(joint_margin=0.02), Sequence("s", [0, 1]), "frozen", NO_CFG, None, instances, tmp_path)
     episodes = pd.read_csv(tmp_path / "episodes.csv")
     assert episodes.decision.tolist() == ["defer", "defer"] and episodes.deployed.isna().all()
-    assert episodes.synthesis.tolist() == ["exists", "exists"]
+    assert episodes.synthesis.tolist() == ["none", "undecided"] and margins == [0.02, 0.02]
 
 
 def test_manager_defers_without_the_fallback(manager, tmp_path):
