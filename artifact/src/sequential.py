@@ -16,9 +16,11 @@ Synthesis needs a strategy to deploy. With one requirement it takes an optimal a
 decision state of the instance's explicit model (`ExplicitMDP.optimal_actions`, as the strategy-of-one-instance
 baseline) and certifies that per-state strategy like any controller (`recertify.certify_explicit`: the exact solvers
 and the certification rule below); it must depend only on the observable variables. With several requirements PRISM's
-multi-objective query (`PolicyVerifier.joint_query`, exact LP) decides whether one strategy meets every threshold at
-once, but PRISM cannot export that strategy: the episode records whether one exists and is deferred. A synthesized
-strategy is not stored: the same computation yields it again. Certification uses the exact solvers
+multi-objective query (linear programming) looks for one strategy that meets every threshold, tightened by the study's
+`joint_margin`, at once. Such a strategy may randomize and has memory, the states of one automaton per requirement;
+`core.joint_strategy` rebuilds it from PRISM's export and certifies the chain it induces with the exact solvers and
+the certification rule below, and it must read only observable variables. A synthesized strategy is not stored: the
+same computation yields it again. Certification uses the exact solvers
 (`PolicyVerifier.verify_exact`) and the certification rule (`core.verifier.exact_verdict`): a rule list is certified
 only if an exact solver (`prism.exact_methods`: interval iteration, then linear programming where it stalls)
 finished and every worst case lies beyond its threshold by more than its band (`prism.exact_epsilon` for interval
@@ -48,7 +50,8 @@ import yaml
 
 from config import load_config
 from core.domain import load_domain
-from core.prism import PrismError, PrismRunner
+from core.joint_strategy import JointSynthesis, synthesize_joint_steps
+from core.prism import PrismError, PrismRunner, run_now
 from core.rules import RuleError
 from core.verifier import PolicyVerifier, exact_verdict
 from recertify import certify_explicit
@@ -79,6 +82,7 @@ class Study:
     generation_set: List[str] = field(default_factory=list)   # extra overrides for generation runs
     max_training: int = 4                # training instances per generation run, the instance met included
     fallback: str = "synthesize"         # when no rule list serves the episode: synthesize | defer
+    joint_margin: float = 0.01           # several requirements: synthesis tightens every threshold by this much
 
     def __post_init__(self):
         if self.fallback not in FALLBACKS:
@@ -139,17 +143,27 @@ def certify(domain, cfg, runner, instance, entry: Entry) -> dict:
             **{f"worst_{k}": v.worst[k] for k in margins}}
 
 
-def synthesize(domain, cfg, runner, instance) -> dict:
+def synthesize(domain, cfg, runner, instance, margin: float = 0.01) -> dict:
     """Synthesize a strategy for `instance` alone (module docstring). `synthesis`: `synthesized` (certified, deployed for
     this episode), `failed`, `inconclusive` or `not_certifiable` (the certification's verdicts), `not_observable` (the
-    optimal strategy tells apart states the controller cannot), or, with several requirements, `exists` / `none` /
-    `inconclusive` (the joint query's answer; nothing to deploy)."""
+    strategy tells apart states the controller cannot), or, with several requirements, `none` (no strategy meets the
+    thresholds tightened by `margin`) or `undecided` (the query did not finish). With several requirements,
+    `synthesis_margin` is the strategy's smallest margin over the original thresholds."""
     reqs = domain.spec(instance).requirements
     start = time.time()
     if len(reqs) > 1:
-        feasible = PolicyVerifier(domain, instance, cfg, runner).jointly_feasible()
-        return {"synthesis": {True: "exists", False: "none", None: "inconclusive"}[feasible],
-                "synthesis_method": "joint query", "synthesis_seconds": time.time() - start}
+        try:
+            model = PolicyVerifier(domain, instance, cfg, runner).compose(None)
+            joint = run_now(synthesize_joint_steps(runner, cfg, model, reqs, margin))
+        except (PrismError, subprocess.TimeoutExpired):
+            joint = JointSynthesis("undecided")
+        outcome = "synthesized" if joint.outcome == "certified" else joint.outcome
+        visible = {v.name for v in domain.spec(instance).variables}
+        if joint.strategy is not None and not set(joint.strategy.variables) <= visible:
+            outcome = "not_observable"
+        return {"synthesis": outcome, "synthesis_method": joint.solver or "joint query",
+                "synthesis_margin": joint.margin, "synthesis_states": joint.states or None,
+                "synthesis_seconds": time.time() - start}
     observable = {}
 
     def optimal(mdp) -> Dict[str, np.ndarray]:
@@ -268,7 +282,7 @@ def run_sequence(study: Study, seq: Sequence, mode: str, cfg, domain, instances,
                     library.append(entry)
                     decision, deployed = "generate", entry
         if decision is None and study.fallback == "synthesize":
-            row.update(synthesize(domain, cfg, runner, instance))
+            row.update(synthesize(domain, cfg, runner, instance, margin=study.joint_margin))
             if row["synthesis"] == "synthesized":
                 decision = "synthesize"
         row.update(decision=decision or "defer", deployed=deployed.name if deployed else

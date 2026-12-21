@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Callable, Dict, Generator, List, Optional, Sequence, Tuple, TypeVar
+from typing import Any, Callable, Dict, Generator, List, Optional, Sequence, Set, Tuple, TypeVar
 
 from config import PrismConfig
 from settings import get_prism_path
@@ -84,6 +84,18 @@ def _parse_transitions(path: str, num_states: int) -> List[List[Choice]]:
                 choices[s].append(Choice(action, []))
             choices[s][c].successors.append((t, p))
     return choices
+
+
+def _parse_labels(path: str, num_states: int) -> List[Set[str]]:
+    """Per state, the names of the labels that hold in it (PRISM's .lab format)."""
+    labels: List[Set[str]] = [set() for _ in range(num_states)]
+    with open(path, encoding="utf-8") as f:
+        names = {int(k): v for k, v in re.findall(r'(\d+)="([^"]*)"', f.readline())}
+        for line in f:
+            if ":" in line:
+                state, held = line.split(":", 1)
+                labels[int(state)] = {names[int(k)] for k in held.split()}
+    return labels
 
 
 def _parse_initial_states(path: str) -> List[int]:
@@ -247,6 +259,40 @@ class PrismRunner:
         if "Error:" in stdout or not m:
             raise PrismError(_error_excerpt(stdout))
         return m.group(1) == "true"
+
+    def strategy_steps(self, model: str, prop: str, out_dir: str) -> PrismSteps[Tuple[Optional[bool], str]]:
+        """`check_steps` for a multi-objective achievability query that also exports a strategy meeting it.
+
+        With linear programming, PRISM writes into `out_dir` the chain that the strategy induces on the product of
+        the model with the requirements' automata (`adv.tra`), and the product's states (`prod.sta`) and
+        transitions (`prod.tra`). Returns the query's answer (None: undecided, as in `check_steps`) and PRISM's
+        output, which holds the product's initial state ("Initial state index").
+        """
+        files = {name: os.path.join(out_dir, name) for name in ("adv.tra", "prod.sta", "prod.tra")}
+        with tempfile.TemporaryDirectory(prefix="prism_") as tmp:
+            cmd = self._command(*self._write_inputs(tmp, model, [prop]), self.multi_args)
+            cmd += ["-exportadv", files["adv.tra"], "-exportprodstates", files["prod.sta"],
+                    "-exportprodtrans", files["prod.tra"]]
+            stdout = yield from self._call(cmd)
+        if "not currently supported with linear programming" in stdout:
+            return None, stdout
+        m = re.search(r"^Result: (true|false)", stdout, re.M)
+        if "Error:" in stdout or not m:
+            raise PrismError(_error_excerpt(stdout))
+        return m.group(1) == "true", stdout
+
+    def labels_steps(self, model: str) -> PrismSteps[Tuple[List[str], List[StateKey], List[Set[str]]]]:
+        """The reachable states of `model` (variable names and each state's values) and the labels that hold in each
+        state, from PRISM's explicit engine."""
+        with tempfile.TemporaryDirectory(prefix="prism_") as tmp:
+            states_path, labels_path = os.path.join(tmp, "states.sta"), os.path.join(tmp, "labels.lab")
+            cmd = self._command(*self._write_inputs(tmp, model, []), ["-explicit"])
+            stdout = yield from self._call(cmd + ["-exportstates", states_path, "-exportlabels", labels_path])
+            if "Error:" in stdout or not os.path.exists(labels_path):
+                raise PrismError(_error_excerpt(stdout))
+            variables, states = _parse_states(states_path)
+            labels = _parse_labels(labels_path, len(states))
+        return variables, states, labels
 
     def run_steps(self, model: str, properties: Sequence[str], export_transitions: bool = False) -> PrismSteps[PrismResult]:
         """Check `properties` (one per entry) on `model`.
