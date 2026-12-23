@@ -1,16 +1,21 @@
-# Site settings for the Fir cluster (Alliance Canada). Sourced by every script in cluster/.
-# Edit the four values marked EDIT, or export them before calling a script; nothing here is secret
-# (the OpenRouter key stays in your shell's environment as OPENROUTER_API_KEY, never in a file).
+# Settings for the Fir cluster (Alliance Canada). Sourced by every script in cluster/.
+# Who and where (username, Slurm account, notification address) is in cluster/site.env, which git ignores: copy
+# site.env.example and fill it in. cluster/push.sh takes it to Fir. An exported variable wins over the file.
+# The OpenRouter key belongs in neither: it stays in your shell's environment as OPENROUTER_API_KEY.
 
-# --- EDIT: who and where -------------------------------------------------------------------------------
-FIR_USER=${FIR_USER:-maghera}                                 # your Alliance username
+_site="$(dirname "${BASH_SOURCE[0]}")/site.env"
+if [ -f "$_site" ]; then
+    while IFS='=' read -r _k _v; do                           # NAME=value lines, taken literally
+        if [[ $_k =~ ^[A-Z_]+$ && -z ${!_k+set} ]]; then printf -v "$_k" '%s' "$_v"; fi
+    done < "$_site"
+fi
+: "${FIR_USER:?not set: copy cluster/site.env.example to cluster/site.env and fill it in}"
+: "${FIR_ACCOUNT:?not set: copy cluster/site.env.example to cluster/site.env and fill it in}"
 FIR_HOST=${FIR_HOST:-fir}                                     # ssh host alias from ~/.ssh/config (user, MFA, keys)
-FIR_ACCOUNT=${FIR_ACCOUNT:-def-mmehride}                      # Slurm account, e.g. def-<pi>
 FIR_ROOT=${FIR_ROOT:-/project/$FIR_ACCOUNT/$FIR_USER}         # where the repo, venv and PRISM live on Fir
 
-# Slurm mails every job's state changes (start, end, failure, requeue, 80% of its time limit) here: an ntfy.sh
-# topic's email address, so they arrive as ntfy notifications. Empty: no mail.
-NOTIFY_EMAIL=${NOTIFY_EMAIL-ntfy-OfDNOyH4RvAsiaHr@ntfy.sh}
+# Slurm mails every job's state changes (start, end, failure, requeue, 80% of its time limit) here. Empty: no mail.
+NOTIFY_EMAIL=${NOTIFY_EMAIL-}
 NOTIFY_TYPES=${NOTIFY_TYPES:-ALL,TIME_LIMIT_80}
 
 # --- Layout on Fir (derived) ----------------------------------------------------------------------------

@@ -11,7 +11,8 @@ own on Fir (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv an
 
 | File | Where it runs | What it does |
 |---|---|---|
-| `config.sh` | everywhere | **Edit first**: username, Slurm account, install root on Fir, smoke-test model |
+| `site.env` | everywhere | **Create first**, from `site.env.example`: username, Slurm account, notification address. Not in git |
+| `config.sh` | everywhere | everything else: paths on Fir, modules, sizes, smoke-test model |
 | `push.sh` / `pull.sh` | your machine | rsync code up / all of `out/` back |
 | `setup.sh` | Fir login node, once | modules, venv, PRISM 4.10.1 |
 | `env.sh` | sourced by every job | modules, venv, PRISM on PATH, `TMPDIR=$SLURM_TMPDIR`, one Java GC thread per JVM |
@@ -29,9 +30,9 @@ own on Fir (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv an
 
 ## 0. Once
 
-`config.sh` has the username (`maghera`), the account (`def-mmehride`), the install root (default
-`/project/def-mmehride/maghera`) and the ssh host, `fir`, an alias from your `~/.ssh/config`. Every
-`ssh`/`rsync` call goes to `fir`, so the user, keys and any ControlMaster set there apply. Fir requires MFA, so a
+Copy `cluster/site.env.example` to `cluster/site.env` and fill in your username and Slurm account; git ignores that
+file, and `push.sh` takes it to Fir. Everything on Fir goes under `$FIR_ROOT`, by default `/project/<account>/<username>`.
+The ssh host is `fir`, an alias from your `~/.ssh/config`. Every `ssh`/`rsync` call goes to `fir`, so the user, keys and any ControlMaster set there apply. Fir requires MFA, so a
 ControlMaster in that entry (`ControlMaster auto`, `ControlPath ~/.ssh/cm-%r@%h:%p`, `ControlPersist 8h`) saves
 re-authenticating for every rsync.
 
@@ -40,7 +41,7 @@ Then:
 ```bash
 bash cluster/push.sh --with-results       # local: code plus the existing runs (E1 and E4 reuse the core runs)
 ssh fir
-cd /project/def-mmehride/maghera/PRISM-LLM-revision
+cd /project/<account>/<username>/PRISM-LLM-revision
 bash cluster/setup.sh                     # ~10 min: modules, venv, PRISM; the log is in $FIR_ROOT/setup.log
 ```
 
@@ -56,7 +57,7 @@ Two questions from the reviews: what the hand-built features contribute (four co
 ```bash
 bash cluster/push.sh --with-results       # local; the stored runs are needed by the smoke job's tests
 ssh fir
-cd /project/def-mmehride/maghera/PRISM-LLM-revision
+cd /project/<account>/<username>/PRISM-LLM-revision
 export OPENROUTER_API_KEY=sk-or-...       # the paid key: these are Haiku runs
 bash cluster/revision.sh smoke            # then read out/cluster/jobs/<id>_rev-smoke/*.log before going on
 bash cluster/revision.sh seed-timing      # alone among our jobs; prints its job id
@@ -150,7 +151,7 @@ for d in out/results/ablations/*_{luna,gemini}*/seed_*; do [ -f "$d/SYMBOLIC_res
 ## 3. Getting the data back
 
 ```bash
-ssh fir 'cd /project/def-mmehride/maghera/PRISM-LLM-revision && bash cluster/sacct.sh'
+ssh fir 'cd /project/<account>/<username>/PRISM-LLM-revision && bash cluster/sacct.sh'
 bash cluster/pull.sh                     # everything under out/ (add "cluster" for the job records only)
 python cluster/collect.py                # out/cluster/tables/{jobs,resources,runs,rounds}.csv
 ```

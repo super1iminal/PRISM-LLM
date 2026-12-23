@@ -6,7 +6,7 @@
 #   bash cluster/submit.sh exp <file.yaml>... --parallel N --time H:MM:SS [--flags "--run --check"] [--name X]
 #   bash cluster/submit.sh cmd --cpus C --mem G --time H:MM:SS [--name X] [--exclusive] -- <command...>  (--mem 0: all)
 # --after takes job ids (afterany) or a full Slurm dependency such as afterok:123:456.
-# Every job mails its state changes to $NOTIFY_EMAIL (config.sh; an ntfy.sh topic). Common options: --dry (print the sbatch command only), --force (allow a second LLM launcher), --after JOBID.
+# Every job mails its state changes to $NOTIFY_EMAIL (cluster/site.env). Common options: --dry (print the sbatch command only), --force (allow a second LLM launcher), --after JOBID.
 #
 # exp: experiment files are relative to artifact/ (e.g. configs/experiments/rq1_comparison.yaml).
 # Cores = 8 x N and memory = 40 GB x N + 8 GB (one run keeps up to 8 PRISM processes with 4 GB heaps each).
