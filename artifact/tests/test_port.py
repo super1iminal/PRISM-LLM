@@ -3,6 +3,7 @@ member with failure locations and the attempt history, and the final pick among 
 import json
 import logging
 import shutil
+import subprocess
 
 import pytest
 
@@ -204,6 +205,24 @@ def test_pick_with_repair_also_records_the_pick_without_repair(tmp_path, grids, 
     resolved = transfer.norepair_rules(run_dir, "determinized")[0]
     assert [a for _, a in resolved[:4]] == alt["resolved_order"] and resolved[-1] == rules[-1]
     shutil.rmtree(run_dir)
+
+
+@needs_prism
+def test_pick_survives_a_list_no_prism_solver_finishes(tmp_path, grids, monkeypatch):
+    """Slowly mixing lists (seen without features and coordinates) can run every solver past `prism.timeout_s`: the
+    pick then reports the fast checker's worst case instead of losing the run."""
+    def slow(self, *args, **kwargs):
+        raise subprocess.TimeoutExpired(["prism"], 900.0)
+    monkeypatch.setattr(run_symbolic, "make_backend", lambda config: FakeBackend(lambda task: CLOSER))
+    monkeypatch.setattr(PolicyVerifier, "verify", slow)
+    monkeypatch.setattr(PolicyVerifier, "verify_exact", lambda self, policy: (None, None))
+    cfg = load_config(overrides=[*PORT, f"domain.dataset={grids.as_posix()}", "planner.max_rounds=1",
+                                 "run.train_sets=[[0, 1]]", "planner.pick=candidates", "planner.repair=0"])
+    run_dir = tmp_path / "run"
+    run_symbolic.run(cfg, str(run_dir))
+    record = json.loads((run_dir / "outputs" / "sample_000.json").read_text(encoding="utf-8"))
+    assert record["final_check"] == "fast checker" and record["success"]
+    assert record["final_worst"]["complete_sequence"] >= 0.8
 
 
 def test_repair_climbs_to_a_passing_list_and_choose_prefers_more_members():

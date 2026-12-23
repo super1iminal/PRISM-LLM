@@ -26,6 +26,7 @@ core/scheduler.py run many instances' tasks and PRISM processes at once from one
 works with is in core/episode.py; the prompts it sends are built by core/prompts.py.
 """
 import re
+import subprocess
 import zlib
 from dataclasses import replace
 from time import time
@@ -385,7 +386,7 @@ class SymbolicPlanner:
                 try:
                     return [vf.verify(s.policy(rules, v), analysis=False).worst
                             for vf, s, v in zip(verifiers, specs, vocabs)]
-                except (RuleError, PrismError):
+                except (RuleError, PrismError, subprocess.TimeoutExpired):
                     return None
             log(f"{target.id}: the {self.domain.name} domain has no fast checker: no repair, no resolved scores")
         strict = self.prompts.strict(members)
@@ -435,11 +436,19 @@ class SymbolicPlanner:
         def verified(rules) -> Dict[str, Any]:
             """The exact values of `rules` on every member."""
             exact, checks = [], []
-            for vf, s, v in zip(verifiers, specs, vocabs):
+            for vf, s, v, checker in zip(verifiers, specs, vocabs, checkers):
                 policy = s.policy(rules, v)
                 ex, solver = vf.verify_exact(policy) if cfg.prism.exact_check else (None, None)
                 if ex is None:
-                    ex, solver = vf.verify(policy, analysis=False), ("off" if not cfg.prism.exact_check else "failed")
+                    solver = "failed" if cfg.prism.exact_check else "off"
+                    try:
+                        ex = vf.verify(policy, analysis=False)
+                    except (PrismError, subprocess.TimeoutExpired):
+                        if checker is None:
+                            raise
+                        # no PRISM solver finishes: the worst case the pick ranked the list by (for best and worst)
+                        worst = checker.worst(rules)
+                        ex, solver = Verification(best=worst, worst=worst, result=None), "fast checker"
                 exact.append(ex)
                 checks.append(solver)
             reqs0 = specs[0].requirements
@@ -620,10 +629,11 @@ class SymbolicPlanner:
             if self.config.rules.early_narrow:
                 check = yield from self._narrow(ep, check, answer)
             return check, answer
-        except PrismError as e:
-            # Rare: PRISM cannot solve this candidate's induced model even with the fallback methods.
-            # Count the round as producing nothing (the empty policy) instead of losing the instance.
-            reason = str(e).splitlines()[0]
+        except (PrismError, subprocess.TimeoutExpired) as e:
+            # Rare: PRISM cannot solve this candidate's induced model even with the fallback methods, or not within
+            # `prism.timeout_s`. Count the round as producing nothing (the empty policy) instead of losing the instance.
+            reason = (f"PRISM timed out after {e.timeout:g} s" if isinstance(e, subprocess.TimeoutExpired)
+                      else str(e).splitlines()[0])
             ep.log(f"Verification failed ({reason}); scoring the round as an empty policy")
             answer.errors.append(f"verification failed: {reason}")
             policies = (kept.check.policies if mode == "extend" and kept
