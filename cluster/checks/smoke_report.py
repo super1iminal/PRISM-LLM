@@ -34,13 +34,15 @@ def main():
     cost = sum((m.get("usage") or {}).get("cost") or 0 for m in metas)
     samples = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((run / "outputs").glob("sample_*.json"))]
     rounds = [it for s in samples for it in s.get("iterations", [])]
-    unparsed_rounds = [it for it in rounds if not it.get("rules")]
+    unsolved_rounds = [it for it in rounds if any(e.startswith("verification failed") for e in it["invalid_answers"])]
+    unparsed_rounds = [it for it in rounds if not it.get("rules") and it not in unsolved_rounds]
     report = {
         "run": str(run), "model": cfg["llm"]["model"], "pinned_providers": pinned,
         "schema_adapter": cfg["llm"]["openrouter"].get("schema_adapter"), "think": cfg["llm"]["think"],
         "calls": len(lines), "failed_calls": len(errors), "errors": sorted(set(e[:300] for e in errors))[:10],
         "reasks": len(fixups), "invalid_answers": sum(len(it.get("invalid_answers") or []) for it in rounds),
         "rounds": len(rounds), "rounds_without_rules": len(unparsed_rounds),
+        "rounds_prism_failed": len(unsolved_rounds),       # failed or timed out: scored as an empty list
         "finish_reasons": dict(finish), "providers": dict(providers), "reasoning_tokens": reasoning,
         "prompt_tokens": sum(l["result"].get("prompt_tokens") or 0 for l in lines),
         "output_tokens": sum(l["result"].get("output_tokens") or 0 for l in lines),
@@ -54,6 +56,8 @@ def main():
         reasons.append(f"{len(unparsed_rounds)} rounds without a parsed answer")
     if not report["final_rules"]:
         reasons.append("no final rules")
+    if rounds and len(unsolved_rounds) == len(rounds):
+        reasons.append("PRISM finished no round's check (failed or timed out): nothing was tested past the answers")
     served = {p for p in providers if p}          # OpenRouter names the provider ("Google AI Studio"); pins are slugs
     report["provider_matches_pin"] = (not pinned or not served or
                                       {p.lower().replace(" ", "-") for p in served} <= {p.lower() for p in pinned})
