@@ -1,15 +1,15 @@
-# Running the SEAMS experiments on Fir
+# Running the SEAMS experiments on Fir or Trillium
 
-Scripts to run the experiments (E1–E10) on the Alliance cluster **Fir**. Code goes up with `rsync`, results
-come back with `rsync`, and you submit every job by hand from a Fir login node. Nothing here holds a secret:
+Scripts to run the experiments (E1–E10) on the Alliance clusters **Fir** and **Trillium**. Code goes up with `rsync`, results
+come back with `rsync`, and you submit every job by hand from a login node. Nothing here holds a secret:
 the OpenRouter key stays in your shell as `OPENROUTER_API_KEY`, and Slurm passes it to the jobs.
 
 **On this branch** (from `replication_seams`): the repo's package is `artifact/`, and `REPO_DIR` is a checkout of its
-own on Fir (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv and the PRISM build are shared.
+own on the cluster (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv and the PRISM build are shared.
 
 | File | Where it runs | What it does |
 |---|---|---|
-| `site.env` | everywhere | **Create first**, from `site.env.example`: username, Slurm account, notification address. Not in git |
+| `site.env` | everywhere | **Create first**, from `site.env.example`: username, Slurm account, notification address, and `SITE` (`fir` or `trillium`). Not in git |
 | `config.sh` | everywhere | everything else: paths on Fir, modules, sizes, smoke-test model |
 | `push.sh` / `pull.sh` | your machine | rsync code up / all of `out/` back |
 | `setup.sh` | Fir login node, once | modules, venv, PRISM 4.10.1 |
@@ -18,7 +18,7 @@ own on Fir (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv an
 | `smoke/02_compute.sbatch` | compute node, 1h | test suite, internet, one free request, a whole toy run plus its certification |
 | `smoke/03_timing.sbatch` | compute node, 3h | certification time per benchmark on copies of core runs (no LLM) |
 | `submit.sh` | login node | sizes and submits `smoke`, `timing`, `exp` (run_experiment.py) and `cmd` jobs |
-| `revision.sh` | login node | **the revision's runs** (section 0b): no-vocabulary ablation, seed library timing, certification |
+| `revision.sh` | login node; with `run`, right where you are | **the revision's runs** (section 0b): no-vocabulary ablation, seed library timing, certification |
 | `checks/` | anywhere | `request_dump.py` (are the requests still byte-identical?), `smoke_report.py` (smoke tests), `revision_status.py` (what the revision still misses), `test_timed_run.py` |
 | `jobs/certify_llm.sh` | inside a job | certification of runs under `out/results/ablations/`; `SEALED=yes` for the sealed targets |
 | `jobs/timed_run.py` | inside a job | one run with its wall-clock time (`<run>/wall.json`) |
@@ -28,7 +28,7 @@ own on Fir (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv an
 ## 0. Once
 
 Copy `cluster/site.env.example` to `cluster/site.env` and fill in your username and Slurm account; git ignores that
-file, and `push.sh` takes it to Fir. Everything on Fir goes under `$FIR_ROOT`, by default `/project/<account>/<username>`.
+file, and `push.sh` takes it to the cluster. Everything on Fir goes under `$FIR_ROOT`, by default `/project/<account>/<username>`.
 The ssh host is `fir`, an alias from your `~/.ssh/config`. Every `ssh`/`rsync` call goes to `fir`, so the user, keys and any ControlMaster set there apply. Fir requires MFA, so a
 ControlMaster in that entry (`ControlMaster auto`, `ControlPath ~/.ssh/cm-%r@%h:%p`, `ControlPersist 8h`) saves
 re-authenticating for every rsync.
@@ -66,7 +66,9 @@ bash cluster/revision.sh status
 Then, on your machine, `bash cluster/pull.sh` and commit the runs and their validation checks. Only after that:
 `SEALED=yes bash cluster/revision.sh certify-sealed` on Fir.
 
-| Job | Size | Time limit |
+On Trillium, see section 0c.
+
+| Job | Size on Fir | Time limit |
 |---|---|---|
 | `smoke` | 8 cores, 48 GB | 3 h |
 | `seed-timing` | 8 cores, 40 GB | 3 h (expected: under 1 h) |
@@ -79,6 +81,48 @@ time can be submitted again. A run with failed LLM requests is marked NOT CLEAN:
 
 `wall.json` gives a run's wall-clock time. Don't use the records' `total_time` for that: it adds up chains that ran
 side by side and leaves out the pick and the repair.
+
+## 0c. The revision's runs without Fir
+
+Trillium (`SITE=trillium` in `site.env`) gives a job one whole node (192 cores) for at most 24 h. Its jobs have no
+internet and can write only to scratch, so everything goes under `/scratch/<username>`, which is not backed up: pull after
+every step. The steps that call the LLM run in an **OnDemand** desktop session (ondemand.scinet.utoronto.ca), which has
+internet: at most 20 cores, 85 GB and 3 days. The checks run as normal jobs.
+
+```bash
+bash cluster/push.sh --with-results                  # your machine
+ssh trillium                                         # or a terminal in the OnDemand desktop
+cd /scratch/<username>/PRISM-LLM-revision
+bash cluster/setup.sh                                # once, ~10 min
+```
+
+In a terminal of an OnDemand desktop with 20 cores, 80 GB and 72 hours, one step after the other:
+
+```bash
+export OPENROUTER_API_KEY=sk-or-...                  # the paid key
+export CORES=20                                      # what the session was given
+bash cluster/revision.sh run smoke
+bash cluster/revision.sh run seed-timing             # nothing else of ours in the session
+BASES=port_ts_history bash cluster/revision.sh run novocab
+```
+
+`run` starts the step in the background and prints where its output goes; `revision.sh stop` stops it. When the session
+ends, the runs in progress are lost: start the step again in a new session, and finished runs are skipped.
+
+The other half of `novocab` can run on your machine meanwhile. Keep all repeats of a condition in one place (PRISM's
+time limit depends on the CPU), and never start the same condition in two places.
+
+```bash
+SITE=local bash cluster/setup.sh                     # once: venv and PRISM in ~/.local/share/prism-llm (Java 17+)
+SITE=local BASES=port_fam_history bash cluster/revision.sh run novocab
+bash cluster/push.sh --with-results                  # when it is done: the checks run on Trillium
+```
+
+Then, with all 12 runs on Trillium (`bash cluster/revision.sh status`), on its login node: `bash cluster/revision.sh
+certify`, and after the validation results are committed, `SEALED=yes bash cluster/revision.sh certify-sealed`.
+
+The seed library's time is then from the session's cores, not from Fir's: state the CPU (`hardware` in the job record's
+`meta.json`) with it.
 
 ## 1. Smoke tests (free model, no credits needed)
 
@@ -121,7 +165,7 @@ Every job writes its record (commit, hardware, our other running jobs) to `out/c
 ## 3. Getting the data back
 
 ```bash
-ssh fir 'cd /project/<account>/<username>/PRISM-LLM-revision && bash cluster/sacct.sh'
+ssh fir 'cd /project/<account>/<username>/PRISM-LLM-revision && bash cluster/sacct.sh'   # trillium: /scratch/<username>
 bash cluster/pull.sh                     # everything under out/ (add "cluster" for the job records only)
 python cluster/collect.py                # out/cluster/tables/{jobs,resources,runs,rounds}.csv
 ```
