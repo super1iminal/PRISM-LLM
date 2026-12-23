@@ -20,8 +20,10 @@ own on Fir (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv an
 | `smoke/03_timing.sbatch` | compute node, 3h | certification time per benchmark on copies of core runs (no LLM) |
 | `submit.sh` | login node | sizes and submits `smoke`, `timing`, `exp` (run_experiment.py) and `cmd` jobs |
 | `checklist.sh` | login node | Rajan's SEAMS checklist, one subcommand per item (`item1` ... `item7`, `report`) |
-| `checks/` | anywhere | `request_dump.py` (rule 1a: Haiku request byte-identical), `smoke_report.py` (item 3 smoke tests) |
-| `jobs/certify_llm.sh` | inside a job | rule-2 certification of the other LLMs' runs (items 3, 7) |
+| `revision.sh` | login node | **the revision's runs** (section 0b): no-vocabulary ablation, seed library timing, certification |
+| `checks/` | anywhere | `request_dump.py` (rule 1a: Haiku request byte-identical), `smoke_report.py` (smoke tests), `revision_status.py` (what the revision still misses), `test_timed_run.py` |
+| `jobs/certify_llm.sh` | inside a job | rule-2 certification of runs under `out/results/ablations/`; `SEALED=yes` for the sealed targets |
+| `jobs/timed_run.py` | inside a job | one run with its wall-clock time (`<run>/wall.json`) |
 | `sacct.sh` | login node | Slurm accounting for every submitted job, to `out/cluster/sacct.csv` |
 | `collect.py` | your machine | tidy CSVs from everything pulled back (`out/cluster/tables/`) |
 
@@ -44,6 +46,41 @@ bash cluster/setup.sh                     # ~10 min: modules, venv, PRISM; the l
 
 If a module doesn't load, `module spider java` / `module spider python` lists what Fir has. Set
 `JAVA_MODULES` / `PYTHON_MODULES` in `config.sh` and re-run `setup.sh`; it skips what already exists.
+
+## 0b. The revision's runs
+
+Two questions from the reviews: what the hand-built features contribute (four conditions,
+`port_{ts,fam}_history_novocab[_xy]`, 3 repeats each), and how long the seed library takes to generate on Fir
+(`port_fam_history`, once; only its time is used). Nothing else is rerun.
+
+```bash
+bash cluster/push.sh --with-results       # local; the stored runs are needed by the smoke job's tests
+ssh fir
+cd /project/def-mmehride/maghera/PRISM-LLM-revision
+export OPENROUTER_API_KEY=sk-or-...       # the paid key: these are Haiku runs
+bash cluster/revision.sh smoke            # then read out/cluster/jobs/<id>_rev-smoke/*.log before going on
+bash cluster/revision.sh seed-timing      # alone among our jobs; prints its job id
+AFTER=<that id> bash cluster/revision.sh novocab
+AFTER=<the novocab id> bash cluster/revision.sh certify
+bash cluster/revision.sh status
+```
+
+Then, on your machine, `bash cluster/pull.sh` and commit the runs and their validation checks. Only after that:
+`SEALED=yes bash cluster/revision.sh certify-sealed` on Fir.
+
+| Job | Size | Time limit |
+|---|---|---|
+| `smoke` | 8 cores, 48 GB | 3 h |
+| `seed-timing` | 8 cores, 40 GB | 3 h (expected: under 1 h) |
+| `novocab` | 36 cores, 168 GB | 48 h (less if the smoke job shows quick checks) |
+| `certify`, `certify-sealed` | 24 cores, 128 GB | 24 h |
+
+The limits are generous because weak lists are slow to check: on a list such as `obs_idx = 0 -> right; true -> down`
+one PRISM check took 1 to 10 minutes on a desktop, against seconds for the stored runs' lists. A job that runs out of
+time can be submitted again. A run with failed LLM requests is marked NOT CLEAN: delete its directory first.
+
+`wall.json` gives a run's wall-clock time. Don't use the records' `total_time` for that: it adds up chains that ran
+side by side and leaves out the pick and the repair.
 
 ## 1. Smoke tests (free model, no credits needed)
 

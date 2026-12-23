@@ -11,7 +11,9 @@
 # all of grid_test_large, each family's list on its own family's, into <run>/transfer_sealed_<dataset>[_suffix].csv. It
 # refuses a run whose validation checks are missing: look at those, and commit them, first.
 # Run from artifact/ inside a job (cluster/submit.sh cmd ...). Finished checks are kept (recertify merges),
-# runs still in progress (no results parquet) are skipped. WORKERS = targets certified at once per run (default 2).
+# runs still in progress (no results parquet) are skipped. WORKERS = targets certified at once per run (default 2);
+# PRISM_SLOTS = PRISM processes at once in the job (default: the run's prism.max_concurrent, 8); SKIP_DONE=yes = leave
+# out the checks whose CSV is there already (each is written once, complete), to resume a job that ran out of time.
 set -uo pipefail
 suffix=${1:?usage: certify_llm.sh <suffix> [rules...]}; shift
 rules_arg=("$@")
@@ -29,6 +31,7 @@ sealed=${SEALED:-no}
 [ "$sealed" = yes ] && default_bases="port_ts_history port_fam_history" ||
     default_bases="port_ts_history port_fam_history port_pacman_narrow_core port_mer port_mer_n"
 status=0
+done_already() { [ "${SKIP_DONE:-no}" = yes ] && [ -f "$1" ] && echo "skip $1 (done)"; }
 for base in ${CONDITIONS:-$default_bases}; do
     if [ "$sealed" = yes ] && [ -z "${SEALED_TARGETS[$base]:-}" ]; then
         echo "no sealed targets listed here for $base"; status=1; continue
@@ -42,16 +45,22 @@ for base in ${CONDITIONS:-$default_bases}; do
             if [ "$sealed" = yes ]; then
                 [ -f "$run/transfer_exact_${VALIDATED[$base]}${FILE_SUFFIX[$r]}.csv" ] ||
                     { echo "refusing $run --rules $r: no validation checks yet"; status=1; continue; }
+                stem=${SEALED_DATA[$base]:-${VALIDATED[$base]}}
+                done_already "$run/transfer_sealed_${stem%.csv}${FILE_SUFFIX[$r]}.csv" && continue
                 echo "== $run --rules $r (sealed)"
                 python src/recertify.py run "$run" --rules "$r" --targets "${SEALED_TARGETS[$base]}" \
                     ${SEALED_DATA[$base]:+--data "${SEALED_DATA[$base]}"} \
                     ${SEALED_OWN[$base]:+--source-targets "${SEALED_OWN[$base]}"} \
-                    --prefix transfer_sealed --unseal --workers "${WORKERS:-2}" || status=1
+                    --prefix transfer_sealed --unseal --workers "${WORKERS:-2}" \
+                    ${PRISM_SLOTS:+--prism "max_concurrent=$PRISM_SLOTS"} || status=1
                 continue
             fi
+            [ -n "${VALIDATED[$base]:-}" ] &&
+                done_already "$run/transfer_exact_${VALIDATED[$base]}${FILE_SUFFIX[$r]}.csv" && continue
             echo "== $run --rules $r"
             python src/recertify.py run "$run" --rules "$r" --targets "${TARGETS[$base]}" \
-                ${DATA[$base]:+--data "${DATA[$base]}"} --workers "${WORKERS:-2}" || status=1
+                ${DATA[$base]:+--data "${DATA[$base]}"} --workers "${WORKERS:-2}" \
+                ${PRISM_SLOTS:+--prism "max_concurrent=$PRISM_SLOTS"} || status=1
         done
     done
 done
