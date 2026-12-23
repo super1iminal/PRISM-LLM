@@ -109,8 +109,11 @@ BASES=port_ts_history bash cluster/revision.sh run novocab
 `run` starts the step in the background and prints where its output goes; `revision.sh stop` stops it. When the session
 ends, the runs in progress are lost: start the step again in a new session, and finished runs are skipped.
 
-The other half of `novocab` can run on your machine meanwhile. Keep all repeats of a condition in one place (PRISM's
-time limit depends on the CPU), and never start the same condition in two places.
+**Faster:** nearly all the time goes to `port_ts_history_novocab`. Give each repeat a session of its own (same size),
+with `REPEATS=1`, `REPEATS=2` and `REPEATS=3` in front of the `novocab` line, and `seed-timing` another.
+
+The other half of `novocab` can run on your machine meanwhile. Keep all repeats of a condition on one kind of machine
+(PRISM's time limit depends on the CPU), and never start the same repeat in two places.
 
 ```bash
 SITE=local bash cluster/setup.sh                     # once: venv and PRISM in ~/.local/share/prism-llm (Java 17+)

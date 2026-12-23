@@ -11,6 +11,7 @@
 #   SEALED=yes bash cluster/revision.sh certify-sealed    # 5. on the sealed targets, once 4's results are committed
 #   CORES=20 bash cluster/revision.sh run novocab                # any of 1-5, here, on 20 cores
 #   BASES=port_ts_history bash cluster/revision.sh run novocab   # half of 3-5; the other half can run elsewhere
+#   REPEATS=2 BASES=port_ts_history bash cluster/revision.sh run novocab   # one repeat, so each can have its own session
 #   bash cluster/revision.sh stop               # stop what `run` started on this machine
 #   bash cluster/revision.sh status             # what is there, what is missing (also on your machine, after pull.sh)
 #
@@ -19,13 +20,13 @@
 # a run with failed LLM requests is reported, and has to be deleted first.
 #
 # Sizes: weak lists mix slowly, and the no-coordinates arm writes many. One PRISM check of such a list takes minutes (a
-# stored round: 5-30 s), up to prism.timeout_s, in the loop and in certification. So novocab runs 8 chains of each run
-# at once (run.workers; the base conditions' 4 changes no budget), and the limits are generous. Runs and PRISM processes
-# at once follow the cores. Never start the same condition in two places at once: both would write the same directory.
+# stored round: 5-30 s), up to prism.timeout_s, in the loop and in certification. So novocab runs 32 chains at once over
+# its runs (run.workers; the base conditions' 4 changes no budget), and the limits are generous. Runs and PRISM processes
+# at once follow the cores. Never start the same repeat of a condition in two places at once: both would write the same directory.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/config.sh"
-export BASES=${BASES:-port_ts_history port_fam_history}
+export BASES=${BASES:-port_ts_history port_fam_history} REPEATS=${REPEATS:-1 2 3}
 ARMS="_novocab _novocab_xy"
 TIMED=out/results/timing/port_fam_history/seed_none_1        # beside core/port_fam_history/seed_none_1, never over it
 run_here=0; [ "${1:-}" = run ] && { run_here=1; shift; }
@@ -47,7 +48,10 @@ start_here() {                    # start_here --name X ... -- <command>: the jo
     local name=run log pid
     while [ "$1" != -- ]; do [ "$1" = --name ] && name=$2; shift; done; shift
     export SITE SLURM_JOB_NAME=$name SLURM_SUBMIT_DIR=$REPO_DIR SLURM_CPUS_PER_TASK=${CORES:-$(free_cores)}
-    export JOB_RECORD=$(date +%Y%m%d-%H%M%S)_$name
+    export JOB_RECORD=$(date +%Y%m%d-%H%M%S)_${SLURM_JOB_ID:+${SLURM_JOB_ID}_}$name
+    if [ -n "${SLURM_JOB_ID:-}" ] && [ -z "${SLURM_TMPDIR:-}" ]; then       # its own PRISM slots on a shared node
+        export TMPDIR=${TMPDIR:-/tmp}/prism-llm-$SLURM_JOB_ID; mkdir -p "$TMPDIR"
+    fi
     echo "$name here on $SLURM_CPUS_PER_TASK cores (CORES=<n> to change): $*"
     [ ${#dry[@]} = 0 ] || return 0
     log=artifact/out/cluster/jobs/$JOB_RECORD; mkdir -p "$log"
@@ -56,9 +60,17 @@ start_here() {                    # start_here --name X ... -- <command>: the jo
     echo "started in the background as process $pid; it goes on when this terminal closes, not when the session ends"
     echo "output: $log/launch.log     stop it: bash cluster/revision.sh stop"
 }
+this_session() {                  # of the process ids on stdin, those of this Slurm session: a node can hold two of ours
+    local pid id
+    while read -r pid; do
+        id=$(tr '\0' '\n' 2>/dev/null < "/proc/$pid/environ" | sed -n 's/^SLURM_JOB_ID=//p') || continue
+        [ "$id" != "${SLURM_JOB_ID:-}" ] || echo "$pid"
+    done
+}
+steps_here() { pgrep -u "$(id -u)" -f 'command\.sbatch bash \.\./cluster/revision\.sh in-job-' | this_session || true; }
 stop_here() {                     # every step started here with `run`, down to its PRISM processes (own sessions)
     local all="" level
-    level=$(pgrep -u "$(id -u)" -f 'command\.sbatch bash \.\./cluster/revision\.sh in-job-' || true)
+    level=$(steps_here)
     [ -n "$level" ] || { echo "nothing is running here"; return 0; }
     while [ -n "$level" ]; do all="$all $level"; level=$(pgrep -P "$(echo $level | tr ' ' ,)" || true); done
     kill $all 2>/dev/null || true
@@ -72,7 +84,7 @@ need_llm() {                      # the steps that call the LLM: a key, and a pl
     [ -n "${OPENROUTER_API_KEY:-}" ] || { echo "OPENROUTER_API_KEY is not set in this shell"; exit 1; }
 }
 our_jobs() {                      # what of ours could be in the way: Slurm's list, or with `run` this machine's steps
-    if [ $run_here = 1 ]; then pgrep -u "$(id -u)" -af 'revision\.sh in-job-' | grep -v command.sbatch || true
+    if [ $run_here = 1 ]; then steps_here | xargs -r ps -o pid=,args= -p || true
     else squeue -h -u "$USER" -o "%i %j %T" 2>/dev/null || true; fi
 }
 in_job() { echo bash ../cluster/revision.sh "in-job-$1"; }          # from artifact/; no absolute path in the job's record
@@ -81,13 +93,14 @@ in_job() { echo bash ../cluster/revision.sh "in-job-$1"; }          # from artif
 cores=${SLURM_CPUS_PER_TASK:-8}
 export RUNS_AT_ONCE=$(( cores / 9 < 2 ? 2 : cores / 9 > 4 ? 4 : cores / 9 ))          # Fir's 36 cores: 4 runs, 32 slots
 export SLOTS=$(( cores * 8 / 9 > 8 ? cores * 8 / 9 : 8 ))
+export CHAINS_AT_ONCE=$(( 32 / RUNS_AT_ONCE ))                                        # of each run: 32 in all
 one_run() {                       # one_run <condition> <repeat>: timed; its output goes to the job's record
     local run=out/results/ablations/$1/seed_none_$2
     if [ -f "$run/SYMBOLIC_results.parquet" ]; then
         grep -qs '"failed_requests": 0' "$run/wall.json" && { echo "$1 $2: finished already"; return 0; }
         echo "$1 $2: finished but not clean (failed LLM requests or no wall.json): delete artifact/$run first"; return 1
     fi
-    python ../cluster/jobs/timed_run.py "$1" --repeat "$2" --set run.workers=8 --set "prism.max_concurrent=$SLOTS" \
+    python ../cluster/jobs/timed_run.py "$1" --repeat "$2" --set "run.workers=$CHAINS_AT_ONCE" --set "prism.max_concurrent=$SLOTS" \
         > "$JOB_DIR/$1_$2.log" 2>&1
     local code=$?
     echo "$1 $2: exit $code; $(tail -n 1 "$JOB_DIR/$1_$2.log")"
@@ -150,7 +163,7 @@ in-job-seed-timing)
         --determinize ;;
 in-job-novocab)
     export OMP_NUM_THREADS=$(( cores < 4 ? cores : 4 ))     # env.sh: one per core, for each of several processes
-    for k in 1 2 3; do for b in $BASES; do for a in $ARMS; do echo "$b$a $k"; done; done; done |
+    for k in $REPEATS; do for b in $BASES; do for a in $ARMS; do echo "$b$a $k"; done; done; done |
         xargs -P "$RUNS_AT_ONCE" -L 1 bash -c 'one_run "$1" "$2"' _ ;;
 in-job-certify|in-job-certify-sealed)
     [ "$what" = in-job-certify-sealed ] && export SEALED=yes || export SEALED=no
