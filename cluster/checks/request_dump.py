@@ -1,7 +1,7 @@
 """Dump the exact OpenRouter request the backend builds for logged tasks, with the code of one source tree.
 
-Rule 1(a) of the SEAMS checklist: the Haiku request path must stay byte-identical when the strict-schema adapter is
-added. Run this once with Asher's tree and once with this one, on the same tasks and condition, and diff the outputs:
+Shows whether a change leaves the requests of the existing conditions byte-identical. Run this once with the tree from
+before the change and once with the tree after it, on the same tasks and condition, and diff the outputs:
 
     python cluster/checks/request_dump.py --src <tree>/artifact/src --condition port_fam_history \
         --tasks artifact/out/results/core/port_fam_history/seed_none_1/llm_tasks.jsonl --n 3 --out a.json

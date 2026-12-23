@@ -44,7 +44,7 @@ root = os.environ.get("REPO_DIR", ".")
 def git_diff():
     """`git diff --stat HEAD` outside artifact/out (pathspecs from the top of the repo, whatever the
     working directory), or None. cluster/push.sh copies .git, so the index's file stats are stale on Fir and git
-    re-reads every file once: refresh the index first, with time for Lustre (item 8's jobs recorded null here)."""
+    re-reads every file once: refresh the index first, with time for Lustre (cut short, this records null)."""
     sh("git", "-C", root, "update-index", "-q", "--refresh", timeout=900)
     return sh("git", "-C", root, "diff", "--stat", "HEAD", "--", ":(top)", ":(top,exclude)artifact/out",
               timeout=900)
@@ -76,7 +76,7 @@ meta = {"state": state, "exit_code": int(code) if code else None, "command": cmd
         "prism": os.environ.get("PRISM_PATH"), "tmpdir": os.environ.get("TMPDIR"),
         "hardware": hardware(),
         "own_jobs_running": sh("squeue", "-h", "-u", os.environ.get("USER", ""), "-t", "RUNNING",
-                               "-o", "%i %j %C %N"),        # rule 5: what else of ours was running
+                               "-o", "%i %j %C %N"),        # what else of ours was running
         "node_jobs_running": sh("squeue", "-h", "-w", os.uname().nodename, "-t", "RUNNING", "-o", "%C") and
             len(sh("squeue", "-h", "-w", os.uname().nodename, "-t", "RUNNING", "-o", "%C").splitlines()),
         "openrouter_key_set": bool(os.environ.get("OPENROUTER_API_KEY"))}

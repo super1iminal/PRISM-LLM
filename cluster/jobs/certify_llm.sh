@@ -1,11 +1,11 @@
 #!/bin/bash
-# Items 3 and 7 (Rajan's checklist): certify every finished run of the other LLMs' core conditions under rule 2
+# Certify every finished run of the conditions <base condition><suffix> with the paper's checks
 # (src/recertify.py: interval iteration at 1e-9, LP where it stalls, inconclusive only within the band), on each
 # benchmark's validation held-out targets as in configs/experiments/rq1_comparison.yaml, writing the per-check CSVs in
-# Asher's format (<run>/transfer_exact_<dataset>[_suffix].csv) that viz/paper_results.py and viz/rajan_results.py read.
+# the format (<run>/transfer_exact_<dataset>[_suffix].csv) that viz/paper_results.py reads.
 #   bash cluster/jobs/certify_llm.sh <suffix> [rules...]        e.g. _luna   (default rules: frozen and permissive)
-#   bash cluster/jobs/certify_llm.sh _luna norepair_determinized             (NoRepair, if time remains)
-#   CONDITIONS="port_fam_history" bash cluster/jobs/certify_llm.sh _luna_resample   (item 7's restart arm)
+#   bash cluster/jobs/certify_llm.sh _luna norepair_determinized             (the frozen lists before repair)
+#   CONDITIONS="port_fam_history" bash cluster/jobs/certify_llm.sh _luna_resample   (only some of the base conditions)
 #   SEALED=yes bash cluster/jobs/certify_llm.sh _novocab                     (the sealed test targets, once per run)
 # SEALED=yes checks the sealed targets of the grids and the families instead, as in the stored runs: every grid list on
 # all of grid_test_large, each family's list on its own family's, into <run>/transfer_sealed_<dataset>[_suffix].csv. It

@@ -1,6 +1,6 @@
-"""Item 3 smoke test (Rajan's checklist): did structured output and re-asks behave on one training set?
+"""Smoke test of a new model or condition: did structured output and re-asks behave on one training set?
 
-Reads a finished smoke run (one training set of port_fam_history_<model>) and reports, from its llm_tasks.jsonl and
+Reads a finished smoke run (one training set) and reports, from its llm_tasks.jsonl and
 outputs/sample_*.json: calls, failed calls (with their errors), answers that did not parse (re-asks, fix-up > 0),
 replies cut off at the output limit (finish_reason "length"), the providers that served the calls, reasoning tokens,
 OpenRouter's reported cost (null where the run logged no response metadata), and whether the run produced final rules.

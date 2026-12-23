@@ -12,7 +12,7 @@
 # Cores = 8 x N and memory = 40 GB x N + 8 GB (one run keeps up to 8 PRISM processes with 4 GB heaps each).
 # Only one job with --run may be queued or running at a time (--force overrides): two launchers that both see
 # the same repeat as missing would both start it in the same directory. Put experiments that share cells
-# (e.g. E1's core arm and E4) in ONE exp job; run_experiment.py then runs each configuration once.
+# in ONE exp job; run_experiment.py then runs each configuration once.
 # Every submission is appended to out/cluster/submissions.csv.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

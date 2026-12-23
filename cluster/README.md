@@ -6,8 +6,6 @@ the OpenRouter key stays in your shell as `OPENROUTER_API_KEY`, and Slurm passes
 
 **On this branch** (from `replication_seams`): the repo's package is `artifact/`, and `REPO_DIR` is a checkout of its
 own on Fir (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv and the PRISM build are shared.
-`checklist.sh` and `queue_all.sh` are the October checklist, kept for reference: some scripts they call
-(`src/draw_sequences.py`, `viz/rajan_results.py`) are not in the package.
 
 | File | Where it runs | What it does |
 |---|---|---|
@@ -20,10 +18,9 @@ own on Fir (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv an
 | `smoke/02_compute.sbatch` | compute node, 1h | test suite, internet, one free request, a whole toy run plus its certification |
 | `smoke/03_timing.sbatch` | compute node, 3h | certification time per benchmark on copies of core runs (no LLM) |
 | `submit.sh` | login node | sizes and submits `smoke`, `timing`, `exp` (run_experiment.py) and `cmd` jobs |
-| `checklist.sh` | login node | Rajan's SEAMS checklist, one subcommand per item (`item1` ... `item7`, `report`) |
 | `revision.sh` | login node | **the revision's runs** (section 0b): no-vocabulary ablation, seed library timing, certification |
-| `checks/` | anywhere | `request_dump.py` (rule 1a: Haiku request byte-identical), `smoke_report.py` (smoke tests), `revision_status.py` (what the revision still misses), `test_timed_run.py` |
-| `jobs/certify_llm.sh` | inside a job | rule-2 certification of runs under `out/results/ablations/`; `SEALED=yes` for the sealed targets |
+| `checks/` | anywhere | `request_dump.py` (are the requests still byte-identical?), `smoke_report.py` (smoke tests), `revision_status.py` (what the revision still misses), `test_timed_run.py` |
+| `jobs/certify_llm.sh` | inside a job | certification of runs under `out/results/ablations/`; `SEALED=yes` for the sealed targets |
 | `jobs/timed_run.py` | inside a job | one run with its wall-clock time (`<run>/wall.json`) |
 | `sacct.sh` | login node | Slurm accounting for every submitted job, to `out/cluster/sacct.csv` |
 | `collect.py` | your machine | tidy CSVs from everything pulled back (`out/cluster/tables/`) |
@@ -39,7 +36,7 @@ re-authenticating for every rsync.
 Then:
 
 ```bash
-bash cluster/push.sh --with-results       # local: code plus the existing runs (E1 and E4 reuse the core runs)
+bash cluster/push.sh --with-results       # local: code plus the existing runs (the experiments reuse the core runs)
 ssh fir
 cd /project/<account>/<username>/PRISM-LLM-revision
 bash cluster/setup.sh                     # ~10 min: modules, venv, PRISM; the log is in $FIR_ROOT/setup.log
@@ -104,7 +101,7 @@ What passing means:
   the LLM calls and tokens of the toy run (at most 4 calls). The run itself is in `out/results/smoke/fir/`.
   A free model may answer badly; what's being tested is the plumbing, not the rules.
 - `03`: `out/cluster/jobs/<id>_timing/timing.csv`, seconds per benchmark and rules variant. This is the
-  certification cost the repo doesn't record, so use it to correct the `--time` limits below.
+  certification cost the repo doesn't record, so use it to set `--time` limits.
 
 Before the paid runs, once the key has credits, check the real route with one request (about $0.01):
 
@@ -113,40 +110,13 @@ python cluster/smoke/llm_ping.py --model anthropic/claude-haiku-5.5 --providers 
     --out artifact/out/cluster/smoke/ping_haiku.json
 ```
 
-## 2. Rajan's checklist
+## 2. Runs and jobs
 
-**Queue everything at once:** `bash cluster/queue_all.sh --dry` to see it, then `bash cluster/queue_all.sh`. It
-submits every item below with Slurm dependencies in the checklist's order. The table is what it does, step by step.
+Every job writes its record (commit, hardware, our other running jobs) to `out/cluster/jobs/`. A job's PRISM cap is
+`prism.max_concurrent` (8 by default) slots in its own `TMPDIR`, shared by everything in the job, generation runs'
+`run.workers` included.
 
-The items, their rules and what each produces are in `artifact/out/paper/RESULTS-NOTES-rajan.md`. Asher's
-list (E1/E2 Haiku restarts, re-certification, the sealed set, Sonnet, ...) is not run from here (checklist rule 6),
-so the earlier `campaign.sh` waves are gone. Order, as the checklist sets it:
-
-| Step | Command | Size | Needs |
-|---|---|---|---|
-| 1 | `bash cluster/checklist.sh item1` (or `EXCLUSIVE=1 ...` for a node of our own) | 3 jobs × 4 cores | PRISM only; first, and alone among our jobs |
-| 2 | `bash cluster/checklist.sh item3-smoke luna` and `... gemini` | 8 cores each | paid key; after item 1 (or 3 h into it) |
-| 3 | `bash cluster/checklist.sh item3-full luna` / `gemini` (each model that passed) | 24 cores, 120 GB | paid key |
-| 3 | `bash cluster/checklist.sh item2` | 12 cores | PRISM only; alongside item 3 |
-| 3 | `bash cluster/checklist.sh item4 frozen`, then `item4 growing` | 10 cores | growing: paid key (Haiku) |
-| 3 | `bash cluster/checklist.sh item5` | 16 cores | paid key (Haiku) |
-| 4 | `bash cluster/checklist.sh item3-certify luna` / `gemini` (after its full runs) | 12 cores | PRISM only |
-| 5 | `bash cluster/checklist.sh item7 <model>` | 8 cores | only once item 7's two conditions hold |
-| 3 | `bash cluster/checklist.sh item6 frozen`, then `item6 growing` | 12 cores, 128 GB | growing: paid key (Haiku) |
-| any | `bash cluster/checklist.sh report` | 4 cores | builds Rajan's tables (`viz/rajan_results.py`) |
-
-Add `--dry` to see the sbatch line. Every job writes its record (commit, hardware, our other running jobs) to
-`out/cluster/jobs/`. A job's PRISM cap is `prism.max_concurrent` (8; item 3's full runs: 20) slots in its own
-`TMPDIR`, shared by everything in the job, generation runs' `run.workers` included.
-
-Freeze: **Wednesday 21 October, 23:59 Toronto time.** A run that is not complete and clean by then stays out of the
-tables; don't extend a job to rescue it. **If a run dies midway:** stop it, delete its directory (handover rule) and
-resubmit. Finished runs are skipped:
-
-```bash
-cd artifact
-for d in out/results/ablations/*_{luna,gemini}*/seed_*; do [ -f "$d/SYMBOLIC_results.parquet" ] || echo "$d"; done
-```
+**If a run dies midway:** stop its job, delete the run's directory and resubmit; finished runs are skipped.
 
 ## 3. Getting the data back
 
