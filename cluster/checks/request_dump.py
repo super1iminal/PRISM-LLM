@@ -3,8 +3,8 @@
 Rule 1(a) of the SEAMS checklist: the Haiku request path must stay byte-identical when the strict-schema adapter is
 added. Run this once with Asher's tree and once with this one, on the same tasks and condition, and diff the outputs:
 
-    python cluster/checks/request_dump.py --src <tree>/PRISM-Guided-Learning/src --condition port_fam_history \
-        --tasks PRISM-Guided-Learning/out/results/core/port_fam_history/seed_none_1/llm_tasks.jsonl --n 3 --out a.json
+    python cluster/checks/request_dump.py --src <tree>/artifact/src --condition port_fam_history \
+        --tasks artifact/out/results/core/port_fam_history/seed_none_1/llm_tasks.jsonl --n 3 --out a.json
 
 Tasks are rebuilt from a run's llm_tasks.jsonl (messages, schema, parameters as logged); the backend is given a
 stand-in client, so nothing is sent. The output is the request's JSON with sorted keys, one per task.
@@ -17,7 +17,7 @@ from pathlib import Path
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--src", type=Path, required=True, help="the PRISM-Guided-Learning/src of the tree to use")
+    p.add_argument("--src", type=Path, required=True, help="the artifact/src of the tree to use")
     p.add_argument("--condition", required=True)
     p.add_argument("--set", action="append", default=[], help="run-config overrides")
     p.add_argument("--tasks", type=Path, required=True, help="a run's llm_tasks.jsonl")

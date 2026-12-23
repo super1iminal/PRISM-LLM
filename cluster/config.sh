@@ -14,7 +14,7 @@ NOTIFY_EMAIL=${NOTIFY_EMAIL-ntfy-OfDNOyH4RvAsiaHr@ntfy.sh}
 NOTIFY_TYPES=${NOTIFY_TYPES:-ALL,TIME_LIMIT_80}
 
 # --- Layout on Fir (derived) ----------------------------------------------------------------------------
-REPO_DIR=${REPO_DIR:-$FIR_ROOT/PRISM-LLM}                     # the rsync'd repo (cluster/push.sh)
+REPO_DIR=${REPO_DIR:-$FIR_ROOT/PRISM-LLM-revision}            # the rsync'd repo (cluster/push.sh); not PRISM-LLM, the older layout's checkout
 VENV_DIR=${VENV_DIR:-$FIR_ROOT/venv-prism-llm}                # Python venv (cluster/setup.sh)
 PRISM_VERSION=${PRISM_VERSION:-4.10.1}
 # Built from source on Fir: the prebuilt Linux binary's liblpsolve55.so needs GLIBC 2.38, newer than Fir's

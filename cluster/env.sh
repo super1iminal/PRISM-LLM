@@ -37,6 +37,6 @@ export PYTHONUNBUFFERED=1
 export MPLBACKEND=Agg
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-${SLURM_CPUS_PER_TASK:-1}}
 
-GL_DIR="$REPO_DIR/PRISM-Guided-Learning"          # every Python entry point runs from here
+GL_DIR="$REPO_DIR/artifact"                       # every Python entry point runs from here
 CLUSTER_OUT="$GL_DIR/out/cluster"                 # job records, Slurm logs, resource samples (pulled back)
 export GL_DIR CLUSTER_OUT

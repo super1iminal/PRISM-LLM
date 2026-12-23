@@ -1,7 +1,7 @@
 #!/bin/bash
 # One launcher job: src/run_experiment.py over one or more experiment files, in one shared job pool.
 # Submit through cluster/submit.sh (it sizes cores and memory from --parallel); the settings arrive as variables:
-#   EXPS              experiment files, relative to PRISM-Guided-Learning/ (space-separated)
+#   EXPS              experiment files, relative to artifact/ (space-separated)
 #   MAX_PARALLEL      runs/checks at once (run_experiment.py --max-parallel)
 #   TRANSFER_WORKERS  targets certified at once per check (--transfer-workers)
 #   FLAGS             e.g. "--run --check" or "--baselines"

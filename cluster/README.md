@@ -4,6 +4,11 @@ Scripts to run the experiments (E1–E10) on the Alliance cluster **Fir**. Code 
 come back with `rsync`, and you submit every job by hand from a Fir login node. Nothing here holds a secret:
 the OpenRouter key stays in your shell as `OPENROUTER_API_KEY`, and Slurm passes it to the jobs.
 
+**On this branch** (from `replication_seams`): the repo's package is `artifact/`, and `REPO_DIR` is a checkout of its
+own on Fir (`PRISM-LLM-revision`), beside the older `PRISM-LLM` one; the venv and the PRISM build are shared.
+`checklist.sh` and `queue_all.sh` are the October checklist, kept for reference: some scripts they call
+(`src/draw_sequences.py`, `viz/rajan_results.py`) are not in the package.
+
 | File | Where it runs | What it does |
 |---|---|---|
 | `config.sh` | everywhere | **Edit first**: username, Slurm account, install root on Fir, smoke-test model |
@@ -33,7 +38,7 @@ Then:
 ```bash
 bash cluster/push.sh --with-results       # local: code plus the existing runs (E1 and E4 reuse the core runs)
 ssh fir
-cd /project/def-mmehride/maghera/PRISM-LLM
+cd /project/def-mmehride/maghera/PRISM-LLM-revision
 bash cluster/setup.sh                     # ~10 min: modules, venv, PRISM; the log is in $FIR_ROOT/setup.log
 ```
 
@@ -51,7 +56,7 @@ export OPENROUTER_API_KEY=sk-or-...       # in the shell you submit from; never 
 bash cluster/smoke/01_login.sh            # ~2 min, prints SMOKE 1 PASSED / FAILED
 bash cluster/submit.sh smoke              # smoke 2, ~30 min (the test suite is most of it)
 bash cluster/submit.sh timing             # smoke 3, 1-3 h; BENCHES="families grids" for a quicker one
-squeue -u $USER                           # state; logs in PRISM-Guided-Learning/out/cluster/slurm/
+squeue -u $USER                           # state; logs in artifact/out/cluster/slurm/
 ```
 
 What passing means:
@@ -67,7 +72,7 @@ Before the paid runs, once the key has credits, check the real route with one re
 
 ```bash
 python cluster/smoke/llm_ping.py --model anthropic/claude-haiku-5.5 --providers anthropic --structured --think \
-    --out PRISM-Guided-Learning/out/cluster/smoke/ping_haiku.json
+    --out artifact/out/cluster/smoke/ping_haiku.json
 ```
 
 ## 2. Rajan's checklist
@@ -75,7 +80,7 @@ python cluster/smoke/llm_ping.py --model anthropic/claude-haiku-5.5 --providers 
 **Queue everything at once:** `bash cluster/queue_all.sh --dry` to see it, then `bash cluster/queue_all.sh`. It
 submits every item below with Slurm dependencies in the checklist's order. The table is what it does, step by step.
 
-The items, their rules and what each produces are in `PRISM-Guided-Learning/out/paper/RESULTS-NOTES-rajan.md`. Asher's
+The items, their rules and what each produces are in `artifact/out/paper/RESULTS-NOTES-rajan.md`. Asher's
 list (E1/E2 Haiku restarts, re-certification, the sealed set, Sonnet, ...) is not run from here (checklist rule 6),
 so the earlier `campaign.sh` waves are gone. Order, as the checklist sets it:
 
@@ -101,14 +106,14 @@ tables; don't extend a job to rescue it. **If a run dies midway:** stop it, dele
 resubmit. Finished runs are skipped:
 
 ```bash
-cd PRISM-Guided-Learning
+cd artifact
 for d in out/results/ablations/*_{luna,gemini}*/seed_*; do [ -f "$d/SYMBOLIC_results.parquet" ] || echo "$d"; done
 ```
 
 ## 3. Getting the data back
 
 ```bash
-ssh fir 'cd /project/def-mmehride/maghera/PRISM-LLM && bash cluster/sacct.sh'
+ssh fir 'cd /project/def-mmehride/maghera/PRISM-LLM-revision && bash cluster/sacct.sh'
 bash cluster/pull.sh                     # everything under out/ (add "cluster" for the job records only)
 python cluster/collect.py                # out/cluster/tables/{jobs,resources,runs,rounds}.csv
 ```

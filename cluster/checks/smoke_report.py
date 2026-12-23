@@ -3,7 +3,8 @@
 Reads a finished smoke run (one training set of port_fam_history_<model>) and reports, from its llm_tasks.jsonl and
 outputs/sample_*.json: calls, failed calls (with their errors), answers that did not parse (re-asks, fix-up > 0),
 replies cut off at the output limit (finish_reason "length"), the providers that served the calls, reasoning tokens,
-OpenRouter's reported cost, and whether the run produced final rules. Writes <run dir>/smoke_report.json.
+OpenRouter's reported cost (null where the run logged no response metadata), and whether the run produced final rules.
+Writes <run dir>/smoke_report.json.
 
     python cluster/checks/smoke_report.py <run dir>       # exit 0 = passed, 1 = failed (reasons printed)
 
@@ -25,7 +26,7 @@ def main():
     lines = [json.loads(l) for l in (run / "llm_tasks.jsonl").read_text(encoding="utf-8").splitlines()]
     errors = [l["result"]["error"] for l in lines if l["result"].get("error")]
     fixups = [l for l in lines if not l["task"]["id"].endswith("/f0")]
-    metas = [l["result"].get("meta") or {} for l in lines]
+    metas = [l["result"].get("meta") or {} for l in lines]     # empty where the backend logs no response metadata
     finish = Counter(m.get("finish_reason") for m in metas)
     providers = Counter(m.get("provider") for m in metas)
     reasoning = sum(((m.get("usage") or {}).get("completion_tokens_details") or {}).get("reasoning_tokens") or 0
@@ -43,7 +44,8 @@ def main():
         "finish_reasons": dict(finish), "providers": dict(providers), "reasoning_tokens": reasoning,
         "prompt_tokens": sum(l["result"].get("prompt_tokens") or 0 for l in lines),
         "output_tokens": sum(l["result"].get("output_tokens") or 0 for l in lines),
-        "reported_cost_usd": cost, "final_rules": all("final_rules" in s for s in samples) and bool(samples),
+        "reported_cost_usd": cost if any(metas) else None,
+        "final_rules": all("final_rules" in s for s in samples) and bool(samples),
     }
     reasons = []
     if errors:

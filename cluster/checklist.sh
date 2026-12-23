@@ -37,7 +37,7 @@ warn_item1() {
     fi
 }
 # Pac-Man work uses an 8 GB Java heap (4 GB cannot build the bare model at length 30; the run store ignores the heap).
-# Every job runs from PRISM-Guided-Learning/ (cluster/jobs/command.sbatch). PRISM's cap per job is
+# Every job runs from artifact/ (cluster/jobs/command.sbatch). PRISM's cap per job is
 # prism.max_concurrent's lock slots in the job's own TMPDIR (8 unless a command sets it), shared by all its processes.
 
 case $what in

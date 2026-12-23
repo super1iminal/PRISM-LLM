@@ -9,8 +9,8 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/config.sh"
-local_out=$(cd "$here/.." && pwd)/PRISM-Guided-Learning/out
-remote="$FIR_HOST:$REPO_DIR/PRISM-Guided-Learning/out"
+local_out=$(cd "$here/.." && pwd)/artifact/out
+remote="$FIR_HOST:$REPO_DIR/artifact/out"
 sub="" dry=()
 for a in "$@"; do
     case $a in cluster) sub=cluster/ ;; --dry) dry=(--dry-run -i) ;; *) echo "unknown: $a"; exit 1 ;; esac

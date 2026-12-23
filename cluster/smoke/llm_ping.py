@@ -17,7 +17,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-GL = Path(__file__).resolve().parents[2] / "PRISM-Guided-Learning"
+GL = Path(__file__).resolve().parents[2] / "artifact"
 sys.path.insert(0, str(GL / "src"))
 
 from config import load_config                  # noqa: E402

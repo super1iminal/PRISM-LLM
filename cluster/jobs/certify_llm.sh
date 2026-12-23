@@ -6,7 +6,7 @@
 #   bash cluster/jobs/certify_llm.sh <suffix> [rules...]        e.g. _luna   (default rules: frozen and permissive)
 #   bash cluster/jobs/certify_llm.sh _luna norepair_determinized             (NoRepair, if time remains)
 #   CONDITIONS="port_fam_history" bash cluster/jobs/certify_llm.sh _luna_resample   (item 7's restart arm)
-# Run from PRISM-Guided-Learning/ inside a job (cluster/submit.sh cmd ...). Finished checks are kept (recertify merges),
+# Run from artifact/ inside a job (cluster/submit.sh cmd ...). Finished checks are kept (recertify merges),
 # runs still in progress (no results parquet) are skipped. WORKERS = targets certified at once per run (default 2).
 set -uo pipefail
 suffix=${1:?usage: certify_llm.sh <suffix> [rules...]}; shift

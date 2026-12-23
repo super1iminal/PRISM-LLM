@@ -1,5 +1,5 @@
 #!/bin/bash
-# Any command in the run environment, from PRISM-Guided-Learning/ (baselines, E5/E7/E8 scripts, report rebuilds).
+# Any command in the run environment, from artifact/ (baselines, E5/E7/E8 scripts, report rebuilds).
 #   bash cluster/submit.sh cmd --cpus 8 --mem 32 --time 3:00:00 --name e7 -- python src/some_script.py ...
 #SBATCH --job-name=cmd
 set -uo pipefail

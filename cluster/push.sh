@@ -18,11 +18,11 @@ done
 
 ssh "$FIR_HOST" "mkdir -p '$REPO_DIR'"
 rsync -az --info=stats1 "${dry[@]}" \
-    --exclude 'PRISM-Guided-Learning/out/' --exclude '.venv/' --exclude '__pycache__/' --exclude '.claude/' \
-    --exclude '.pytest_cache/' --exclude 'third_party/*/' --exclude '.env' \
+    --exclude 'artifact/out/' --exclude '.venv/' --exclude '__pycache__/' --exclude '.claude/' \
+    --exclude '.pytest_cache/' --exclude 'third_party/*/' --exclude '.env' --exclude '/PRISM-Guided-Learning/' \
     "$local_root/" "$remote/"
 if [ $with_results = 1 ]; then
     rsync -az --info=stats1 --update "${dry[@]}" --exclude 'smoke/' --exclude 'cluster/' \
-        "$local_root/PRISM-Guided-Learning/out/" "$remote/PRISM-Guided-Learning/out/"
+        "$local_root/artifact/out/" "$remote/artifact/out/"
 fi
 echo "pushed to $remote"

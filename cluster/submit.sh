@@ -8,7 +8,7 @@
 # --after takes job ids (afterany) or a full Slurm dependency such as afterok:123:456.
 # Every job mails its state changes to $NOTIFY_EMAIL (config.sh; an ntfy.sh topic). Common options: --dry (print the sbatch command only), --force (allow a second LLM launcher), --after JOBID.
 #
-# exp: experiment files are relative to PRISM-Guided-Learning/ (e.g. configs/experiments/rq1_comparison.yaml).
+# exp: experiment files are relative to artifact/ (e.g. configs/experiments/rq1_comparison.yaml).
 # Cores = 8 x N and memory = 40 GB x N + 8 GB (one run keeps up to 8 PRISM processes with 4 GB heaps each).
 # Only one job with --run may be queued or running at a time (--force overrides): two launchers that both see
 # the same repeat as missing would both start it in the same directory. Put experiments that share cells
@@ -17,7 +17,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/config.sh"
-GL_DIR="$REPO_DIR/PRISM-Guided-Learning"
+GL_DIR="$REPO_DIR/artifact"
 CLUSTER_OUT="$GL_DIR/out/cluster"
 mkdir -p "$CLUSTER_OUT/slurm"
 cd "$REPO_DIR"

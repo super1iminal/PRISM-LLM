@@ -2,7 +2,7 @@
 
     python cluster/collect.py [--since 2026-10-19]     # from the repo root, with the repo's venv
 
-Writes PRISM-Guided-Learning/out/cluster/tables/:
+Writes artifact/out/cluster/tables/:
   jobs.csv       one row per Slurm job: its record (meta.json), Slurm's accounting (sacct.csv) and the peaks of its
                  resource samples (resources.csv)
   resources.csv  every resource sample of every job, with its job id (memory and CPU over time)
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pandas as pd
 
-GL = Path(__file__).resolve().parents[1] / "PRISM-Guided-Learning"
+GL = Path(__file__).resolve().parents[1] / "artifact"
 OUT = GL / "out"
 CLUSTER = OUT / "cluster"
 
