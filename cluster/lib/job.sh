@@ -5,12 +5,13 @@
 #                    code. The records are published with the results: no account, node names, user or absolute paths
 #   resources.csv    every $SAMPLE_S seconds: job memory (cgroup), RSS and CPU% of PRISM (java) and Python processes
 #   stdout.log       the job's command output (also in the Slurm log)
+# JOB_RECORD names the directory instead for what runs without a Slurm job of its own (cluster/revision.sh run).
 # cluster/sacct.sh adds Slurm's own accounting (elapsed, MaxRSS, CPU time) for every recorded job.
 
 SAMPLE_S=${SAMPLE_S:-30}
 
 job_start() {             # job_start <command words...>: sets JOB_DIR, writes meta.json, starts the sampler
-    export JOB_DIR="$CLUSTER_OUT/jobs/${SLURM_JOB_ID:-local$$}_${SLURM_JOB_NAME:-interactive}"
+    export JOB_DIR="$CLUSTER_OUT/jobs/${JOB_RECORD:-${SLURM_JOB_ID:-local$$}_${SLURM_JOB_NAME:-interactive}}"
     mkdir -p "$JOB_DIR"
     JOB_T0=$(date +%s)
     JOB_CMD="$*"
@@ -67,7 +68,7 @@ meta = {"state": state, "exit_code": int(code) if code else None, "command": cmd
         "start": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(int(t0))),
         "end": time.strftime("%Y-%m-%dT%H:%M:%S%z") if state == "finished" else None,
         "elapsed_s": int(time.time()) - int(t0) if state == "finished" else None,
-        "slurm": env,
+        "site": os.environ.get("SITE"), "slurm": env,
         "time_limit": sh("squeue", "-h", "-j", os.environ.get("SLURM_JOB_ID", "0"), "-o", "%l"),
         "git_commit": sh("git", "-C", root, "rev-parse", "HEAD"),
         "git_dirty": None if (diff := git_diff()) is None else bool(diff),   # tracked files outside out/ changed?
