@@ -1,5 +1,6 @@
 #!/bin/bash
-# One-time setup on a Fir login node: modules, Python venv, PRISM. Safe to re-run (skips what exists).
+# One-time setup on a login node: modules, Python venv, PRISM. Safe to re-run (skips what exists).
+#   SITE=local bash cluster/setup.sh # the same for this machine: no modules, PRISM prebuilt (needs Java 17+)
 #   bash cluster/setup.sh            # after cluster/push.sh has copied the repo to $REPO_DIR
 # Writes $FIR_ROOT/modules.txt (the modules that loaded) and $FIR_ROOT/setup.log.
 set -uo pipefail
@@ -17,6 +18,7 @@ load_first() {                # load_first <var> <modules...>: loads the first m
     return 1
 }
 
+if [ "$SITE" != local ]; then
 module --force purge >/dev/null 2>&1
 modules=()
 for m in $MODULES_BASE; do module load "$m" && modules+=("$m"); done
@@ -35,14 +37,21 @@ java_major=$(java -version 2>&1 | awk -F'"' '/version/ {split($2, v, "."); print
 [ "$(command -v python)" != /usr/bin/python ] && [ "$(command -v python)" != /usr/bin/python3 ] \
     || { echo "python is the system one ($(command -v python)) after loading $py_mod"; exit 1; }
 printf '%s\n' "${modules[@]}" > "$FIR_ROOT/modules.txt"
+else
+    java -version 2>&1 | head -1
+fi
 
 # --- Python venv ------------------------------------------------------------------------------------------
 if [ ! -f "$VENV_DIR/bin/activate" ]; then
-    virtualenv --no-download "$VENV_DIR" || python -m venv "$VENV_DIR" || { echo "venv creation failed"; exit 1; }
+    if [ "$SITE" = local ]; then
+        if command -v uv >/dev/null; then uv venv --quiet --seed --python 3.12 "$VENV_DIR"; else python3 -m venv "$VENV_DIR"; fi
+    else
+        virtualenv --no-download "$VENV_DIR" || python -m venv "$VENV_DIR"
+    fi || { echo "venv creation failed"; exit 1; }
 fi
 source "$VENV_DIR/bin/activate" || exit 1
 pip install --no-index --upgrade pip >/dev/null 2>&1 || true
-# Prefer the Alliance wheelhouse (--no-index); fall back to PyPI (Fir has internet) for anything it lacks.
+# Prefer the Alliance wheelhouse (--no-index); fall back to PyPI (login nodes have internet) for anything it lacks.
 grep -vE '^\s*(#|$)' "$REPO_DIR/requirements.txt" | while read -r pkg; do
     if pip install --no-index "$pkg" >/dev/null 2>&1; then
         echo "pip: $pkg (wheelhouse)"
@@ -65,12 +74,16 @@ EOF
 # --- PRISM (built from source; ~1-2 min) -------------------------------------------------------------------
 if [ ! -f "$PRISM_HOME/lib/libprism.so" ]; then
     tmp=$(mktemp -d)
-    curl -fsSL -o "$tmp/prism-src.tgz" "$PRISM_URL" || { echo "PRISM download failed: $PRISM_URL"; exit 1; }
-    tar -xzf "$tmp/prism-src.tgz" -C "$FIR_ROOT"
+    curl -fsSL -o "$tmp/prism.tgz" "$PRISM_URL" || { echo "PRISM download failed: $PRISM_URL"; exit 1; }
+    tar -xzf "$tmp/prism.tgz" -C "$FIR_ROOT"
     rm -rf "$tmp"
+    if [ "$SITE" = local ]; then
+        (cd "$PRISM_HOME" && ./install.sh) || { echo "PRISM install.sh failed"; exit 1; }
+    else
     echo "building PRISM in $PRISM_HOME (log: $FIR_ROOT/prism-build.log)"
     (cd "$PRISM_HOME" && make -j4 > "$FIR_ROOT/prism-build.log" 2>&1) \
         || { echo "PRISM build failed; tail of $FIR_ROOT/prism-build.log:"; tail -20 "$FIR_ROOT/prism-build.log"; exit 1; }
+    fi
 fi
 unset JAVA_TOOL_OPTIONS
 "$PRISM_HOME/bin/prism" -version | head -1

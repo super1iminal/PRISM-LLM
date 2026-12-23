@@ -1,5 +1,6 @@
 #!/bin/bash
-# Submit jobs on Fir, sized from the number of runs in flight. Run from anywhere on the login node.
+# Submit jobs, sized from the number of runs in flight. Run from anywhere on the login node (Fir or Trillium; there
+# every job gets one whole 192-core node, whatever --cpus and --mem say, for at most 24 h, and has no internet).
 #
 #   bash cluster/submit.sh smoke                                   # smoke test 2 (compute node, free model)
 #   bash cluster/submit.sh timing                                  # smoke test 3 (certification timing, no LLM)
@@ -22,6 +23,7 @@ CLUSTER_OUT="$GL_DIR/out/cluster"
 mkdir -p "$CLUSTER_OUT/slurm"
 cd "$REPO_DIR"
 
+[ "$SITE" != local ] || { echo "no Slurm with SITE=local: use cluster/revision.sh run <step>"; exit 1; }
 kind=${1:?usage: submit.sh smoke|timing|exp|cmd ...}; shift
 parallel=1 time="" cpus="" mem="" name="" flags="--run --check" dry=0 force=0 after="" exclusive=0 exps=() cmd=()
 while [ $# -gt 0 ]; do
@@ -82,6 +84,19 @@ case $kind in
     *) echo "unknown kind: $kind"; exit 1 ;;
 esac
 args+=(--job-name="$name")
+if [ "$SITE" = trillium ]; then
+    kept=()
+    for x in "${args[@]}"; do
+        case $x in
+            --cpus-per-task=*|--mem=*|--exclusive) ;;
+            --time=*) t=${x#--time=}
+                [[ $t == *-* || $((10#${t%%:*})) -ge 24 ]] && t=24:00:00
+                kept+=("--time=$t") ;;
+            *) kept+=("$x") ;;
+        esac
+    done
+    args=("${kept[@]}" --nodes=1 --ntasks=1 --cpus-per-task=192)
+fi
 
 echo "sbatch ${args[*]} $script ${cmd[*]:-}"
 [ $dry = 1 ] && exit 0

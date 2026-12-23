@@ -1,11 +1,13 @@
-# The run environment on Fir: modules, venv, PRISM, temp dirs. Source it (login node or inside a job):
+# The run environment: modules, venv, PRISM, temp dirs. Source it (login node or inside a job):
 #   source cluster/env.sh
 # It never exits the calling shell; it returns 1 and says what is missing.
 
 _here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$_here/config.sh"
 
-if [ -f "$FIR_ROOT/modules.txt" ]; then           # the modules cluster/setup.sh found, one per line
+if [ "$SITE" = local ]; then
+    :                                             # no modules here
+elif [ -f "$FIR_ROOT/modules.txt" ]; then           # the modules cluster/setup.sh found, one per line
     module --force purge >/dev/null 2>&1
     while read -r m; do [ -n "$m" ] && module load "$m" >/dev/null 2>&1; done < "$FIR_ROOT/modules.txt"
 else
@@ -39,4 +41,4 @@ export OMP_NUM_THREADS=${OMP_NUM_THREADS:-${SLURM_CPUS_PER_TASK:-1}}
 
 GL_DIR="$REPO_DIR/artifact"                       # every Python entry point runs from here
 CLUSTER_OUT="$GL_DIR/out/cluster"                 # job records, Slurm logs, resource samples (pulled back)
-export GL_DIR CLUSTER_OUT
+export GL_DIR CLUSTER_OUT SITE

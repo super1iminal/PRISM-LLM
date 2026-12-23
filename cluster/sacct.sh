@@ -1,5 +1,5 @@
 #!/bin/bash
-# On Fir: Slurm's accounting for every job in out/cluster/submissions.csv, to out/cluster/sacct.csv
+# On the login node: Slurm's accounting for every job in out/cluster/submissions.csv, to out/cluster/sacct.csv
 # (pipe-separated: elapsed, CPU time, MaxRSS, requested resources, state, exit code, queue wait).
 #   bash cluster/sacct.sh     # then cluster/pull.sh cluster on your machine
 set -euo pipefail

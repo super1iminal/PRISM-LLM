@@ -1,11 +1,11 @@
 #!/bin/bash
-# Run on your own machine: copy the repo to Fir.
+# Run on your own machine: copy the repo to the cluster ($SITE in site.env).
 #   bash cluster/push.sh                  # code, configs, docs, .git (never out/)
 #   bash cluster/push.sh --with-results   # also out/: the existing runs, checks and sequences the jobs read.
 #                                         # A file is sent only if the local copy is newer (rsync --update), so
 #                                         # newer checks replace stale ones and results made on Fir are never
 #                                         # overwritten.
-# Add --dry to see what would be sent. With Fir's MFA, an ssh ControlMaster saves re-authenticating (README).
+# Add --dry to see what would be sent. With MFA, an ssh ControlMaster saves re-authenticating (README).
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/config.sh"

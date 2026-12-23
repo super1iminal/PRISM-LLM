@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run on your own machine: bring every result and record back from Fir into this checkout's out/.
+# Run on your own machine: bring every result and record back from the cluster into this checkout's out/.
 #   bash cluster/pull.sh               # all of out/: runs (parquet, outputs/*.json, llm_tasks.jsonl, config.json,
 #                                      # transfer CSVs, per-run logs), reports, figures, out/cluster/ job records
 #   bash cluster/pull.sh cluster       # only out/cluster/ (job records, Slurm logs, smoke tests): small and quick
