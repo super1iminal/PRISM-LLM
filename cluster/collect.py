@@ -7,7 +7,8 @@ Writes artifact/out/cluster/tables/:
                  resource samples (resources.csv)
   resources.csv  every resource sample of every job, with its job id (memory and CPU over time)
   runs.csv       one row per LLM run under out/results/ (core, ablations, smoke): model, condition settings, sets,
-                 tokens, LLM and PRISM time, wall time, and the transfer CSVs it has
+                 tokens, LLM and PRISM time, wall clock (wall_*, from cluster/jobs/timed_run.py's wall.json; the
+                 *_set_time_s columns add up chains that ran side by side), and the transfer CSVs it has
   rounds.csv     one row per run x training set x chain x round: tokens, calls, invalid answers, LLM and PRISM time
 Nothing is changed in the runs themselves; re-run after every pull.
 """
@@ -20,6 +21,8 @@ import pandas as pd
 GL = Path(__file__).resolve().parents[1] / "artifact"
 OUT = GL / "out"
 CLUSTER = OUT / "cluster"
+WALL = ("elapsed_s", "run_s", "loop_s", "pick_s", "determinize_s", "start", "cores", "job", "runs_at_once",
+        "failed_requests")
 
 
 def jobs_tables():
@@ -62,6 +65,9 @@ def run_tables(since):
                "max_rounds": planner.get("max_rounds"), "retry": planner.get("retry"),
                "workers": cfg.get("run", {}).get("workers"), "finished": any(run_dir.glob("*_results.parquet")),
                "transfer_csvs": ";".join(sorted(p.name for p in run_dir.glob("transfer_*.csv")))}
+        wall_path = run_dir / "wall.json"
+        wall = json.loads(wall_path.read_text()) if wall_path.exists() else {}
+        row.update({f"wall_{k}": wall.get(k) for k in WALL})
         totals = {"sets": 0, "llm_calls": 0, "prompt_tokens": 0, "output_tokens": 0, "llm_time_s": 0.0,
                   "prism_time_s": 0.0, "max_set_time_s": 0.0, "sum_set_time_s": 0.0}
         for sample in sorted((run_dir / "outputs").glob("sample_*.json")):
