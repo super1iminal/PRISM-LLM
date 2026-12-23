@@ -28,7 +28,7 @@ dry=(); [ "${2:-}" = --dry ] && dry=(--dry)
 submit() { cd "$REPO_DIR"; bash "$here/submit.sh" cmd "${dry[@]}" ${AFTER:+--after "$AFTER"} "$@"; }
 need_key() { [ -n "${OPENROUTER_API_KEY:-}" ] || { echo "OPENROUTER_API_KEY is not set in this shell"; exit 1; }; }
 our_jobs() { squeue -h -u "$USER" -o "%i %j %T" 2>/dev/null || true; }
-in_job() { echo bash "$here/revision.sh" "in-job-$1"; }
+in_job() { echo bash ../cluster/revision.sh "in-job-$1"; }          # from artifact/; no absolute path in the job's record
 
 # The parts that run inside the jobs, from artifact/ (cluster/jobs/command.sbatch).
 export RUNS_AT_ONCE=4

@@ -129,8 +129,11 @@ python cluster/collect.py                # out/cluster/tables/{jobs,resources,ru
 Everything raw comes back:
 - **Each run:** `config.json`, `outputs/sample_*.json` (per round: rules, values, tokens, LLM and PRISM time),
   `llm_tasks.jsonl` (every prompt and reply), the results parquet, the transfer CSVs and the run's log.
-- **Each job:** `out/cluster/jobs/<id>_<name>/` holds `meta.json` (node, sizes, git commit, modules, exit code),
+- **Each job:** `out/cluster/jobs/<id>_<name>/` holds `meta.json` (hardware, sizes, git commit, modules, exit code),
   `resources.csv` (memory, PRISM processes and load every 30 s) and `stdout.log`. Slurm logs are in
   `out/cluster/slurm/`, and the submission history is in `out/cluster/submissions.csv`.
 - **Reports and figures:** `out/results/experiments/` holds what `run_experiment.py` rebuilt on Fir. Commit
   these, the parquet files and the `outputs/` JSON from your machine (logs are gitignored).
+
+The job records leave out the account, node names and absolute paths. Logs may hold them, which is one more reason they
+stay out of git.

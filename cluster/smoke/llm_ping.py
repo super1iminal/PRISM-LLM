@@ -57,8 +57,8 @@ def main():
                                  f"llm.think={str(a.think).lower()}", f"llm.num_predict={a.max_tokens}",
                                  f"llm.openrouter.providers={providers}",
                                  f"llm.openrouter.structured={str(a.structured).lower()}", *a.set]).llm
-    record = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "host": os.uname().nodename,
-              "slurm_job_id": os.environ.get("SLURM_JOB_ID"), "model": a.model, "providers": providers,
+    record = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
+              "model": a.model, "providers": providers,
               "structured": a.structured, "think": a.think, "key": key_info(cfg.openrouter.api_key_env)}
     schema = rule_schema(["up", "down", "left", "right"], max_rules=4, max_condition_chars=40)
     backend = make_backend(cfg)

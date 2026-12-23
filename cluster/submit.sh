@@ -13,7 +13,7 @@
 # Only one job with --run may be queued or running at a time (--force overrides): two launchers that both see
 # the same repeat as missing would both start it in the same directory. Put experiments that share cells
 # in ONE exp job; run_experiment.py then runs each configuration once.
-# Every submission is appended to out/cluster/submissions.csv.
+# Every submission is appended to out/cluster/submissions.csv, without the account, address and paths (it is published).
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/config.sh"
@@ -89,6 +89,10 @@ out=$(sbatch --parsable "${args[@]}" "$script" "${cmd[@]}")
 jobid=${out%%;*}
 echo "submitted $name as job $jobid  (log: $CLUSTER_OUT/slurm/$name-$jobid.out)"
 [ -f "$CLUSTER_OUT/submissions.csv" ] || echo "time,job_id,name,kind,git_commit,args" > "$CLUSTER_OUT/submissions.csv"
-line="${args[*]} ${exps[*]:-} ${cmd[*]:-}"
+kept=()
+for x in "${args[@]}"; do
+    case $x in --account=*|--mail-*|--output=*|--chdir=*) ;; *) kept+=("$x") ;; esac
+done
+line="${kept[*]} ${exps[*]:-} ${cmd[*]:-}"
 line=$(printf '%s' "$line" | tr '\n' ' ' | tr -s ' ' | sed 's/"/""/g')     # one CSV row per job, whatever the command
 echo "$(date -Is),$jobid,$name,$kind,$(git rev-parse --short HEAD 2>/dev/null),\"$line\"" >> "$CLUSTER_OUT/submissions.csv"

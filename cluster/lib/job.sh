@@ -1,7 +1,8 @@
 # Helpers for Slurm job scripts: a record per job and a resource sampler. Source after cluster/env.sh.
 #
 # Every job writes to $CLUSTER_OUT/jobs/<job id>_<job name>/:
-#   meta.json        what ran: job id, node, cores, memory, time limit, git commit, modules, command, start/end, exit code
+#   meta.json        what ran: job id, hardware, cores, memory, time limit, git commit, modules, command, start/end, exit
+#                    code. The records are published with the results: no account, node names, user or absolute paths
 #   resources.csv    every $SAMPLE_S seconds: job memory (cgroup), RSS and CPU% of PRISM (java) and Python processes
 #   stdout.log       the job's command output (also in the Slurm log)
 # cluster/sacct.sh adds Slurm's own accounting (elapsed, MaxRSS, CPU time) for every recorded job.
@@ -38,8 +39,8 @@ def sh(*a, stderr=False, timeout=120):
         return None
     return (p.stderr if stderr else p.stdout).strip() if p.returncode == 0 else None
 env = {k: v for k, v in os.environ.items() if k.startswith("SLURM_") and k in (
-    "SLURM_JOB_ID", "SLURM_JOB_NAME", "SLURM_JOB_NODELIST", "SLURM_CPUS_PER_TASK", "SLURM_MEM_PER_NODE",
-    "SLURM_JOB_ACCOUNT", "SLURM_SUBMIT_DIR", "SLURM_ARRAY_JOB_ID", "SLURM_ARRAY_TASK_ID")}
+    "SLURM_JOB_ID", "SLURM_JOB_NAME", "SLURM_CPUS_PER_TASK", "SLURM_MEM_PER_NODE", "SLURM_ARRAY_JOB_ID",
+    "SLURM_ARRAY_TASK_ID")}
 root = os.environ.get("REPO_DIR", ".")
 def git_diff():
     """`git diff --stat HEAD` outside artifact/out (pathspecs from the top of the repo, whatever the
@@ -66,17 +67,16 @@ meta = {"state": state, "exit_code": int(code) if code else None, "command": cmd
         "start": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(int(t0))),
         "end": time.strftime("%Y-%m-%dT%H:%M:%S%z") if state == "finished" else None,
         "elapsed_s": int(time.time()) - int(t0) if state == "finished" else None,
-        "host": os.uname().nodename, "slurm": env,
+        "slurm": env,
         "time_limit": sh("squeue", "-h", "-j", os.environ.get("SLURM_JOB_ID", "0"), "-o", "%l"),
         "git_commit": sh("git", "-C", root, "rev-parse", "HEAD"),
         "git_dirty": None if (diff := git_diff()) is None else bool(diff),   # tracked files outside out/ changed?
         "git_diff": diff,
         "modules": os.environ.get("LOADEDMODULES", "").split(":"),
         "python": sys.version.split()[0], "java": next(iter((sh("java", "-version", stderr=True) or "").splitlines()), None),
-        "prism": os.environ.get("PRISM_PATH"), "tmpdir": os.environ.get("TMPDIR"),
         "hardware": hardware(),
         "own_jobs_running": sh("squeue", "-h", "-u", os.environ.get("USER", ""), "-t", "RUNNING",
-                               "-o", "%i %j %C %N"),        # what else of ours was running
+                               "-o", "%i %j %C"),           # what else of ours was running
         "node_jobs_running": sh("squeue", "-h", "-w", os.uname().nodename, "-t", "RUNNING", "-o", "%C") and
             len(sh("squeue", "-h", "-w", os.uname().nodename, "-t", "RUNNING", "-o", "%C").splitlines()),
         "openrouter_key_set": bool(os.environ.get("OPENROUTER_API_KEY"))}

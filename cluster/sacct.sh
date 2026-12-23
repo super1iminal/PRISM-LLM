@@ -11,6 +11,6 @@ ids=$(python3 -c "import csv,sys; print(','.join(r['job_id'] for r in csv.DictRe
       "$out/submissions.csv")
 [ -n "$ids" ] || { echo "no submissions recorded"; exit 0; }
 sacct -j "$ids" -P --units=G \
-    --format=JobID,JobName,State,ExitCode,Submit,Start,End,Elapsed,Timelimit,AllocCPUS,ReqMem,MaxRSS,TotalCPU,NodeList \
+    --format=JobID,JobName,State,ExitCode,Submit,Start,End,Elapsed,Timelimit,AllocCPUS,ReqMem,MaxRSS,TotalCPU \
     > "$out/sacct.csv"
 echo "wrote $out/sacct.csv ($(($(wc -l < "$out/sacct.csv") - 1)) rows)"

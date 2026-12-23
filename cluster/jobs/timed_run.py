@@ -12,7 +12,7 @@ chains, which run side by side, and leaves out the pick and the repair. wall.jso
   pick_s         ... of it, the pick and the repair of every training set
   determinize_s  determinize.py afterwards (only with --determinize)
   elapsed_s      all of it
-and when and where it ran (start, end, host, cores, job, commit) and how many runs shared the job (RUNS_AT_ONCE).
+and when and where it ran (start, end, cores, job, commit) and how many runs shared the job (RUNS_AT_ONCE).
 
 A chain whose LLM request fails for good (an expired key, no credits) just ends, and the run still counts as finished:
 with any failed request this exits 3 and says so. Delete such a run and submit it again.
@@ -82,7 +82,7 @@ def main():
             "pick_s": at["saved"] - at["loop"], "determinize_s": end - ran if a.determinize else None,
             "start": datetime.fromtimestamp(start).astimezone().isoformat(timespec="seconds"),
             "end": datetime.fromtimestamp(end).astimezone().isoformat(timespec="seconds"),
-            "host": os.uname().nodename, "cores": int(os.environ.get("SLURM_CPUS_PER_TASK") or os.cpu_count()),
+            "cores": int(os.environ.get("SLURM_CPUS_PER_TASK") or os.cpu_count()),
             "job": os.environ.get("SLURM_JOB_ID"), "runs_at_once": int(os.environ.get("RUNS_AT_ONCE", 1)),
             "failed_requests": len(failed), "git_commit": commit or None, "command": cmd[1:]}
     (run_dir / "wall.json").write_text(json.dumps(wall, indent=1) + "\n", encoding="utf-8")
