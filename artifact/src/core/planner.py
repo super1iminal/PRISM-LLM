@@ -51,6 +51,7 @@ from core.verifier import PolicyVerifier, Verification
 
 T = TypeVar("T")
 LITERAL_SUM = re.compile(r"(?<!\w)\d+\s*[-+]\s*\d+(?!\w)")    # `1 + 1`: rejected with `rules.strict` where the domain says
+ALLOWED_NAMES = re.compile(r"(allowed names: )(\w+(?:, \w+)*)")     # in the parser's error for an unknown name
 # Yields LLM tasks and PRISM calls, is sent their results (an LLMResult, PRISM's output), returns T.
 Steps = Generator[Union[LLMTask, PrismCall], Union[LLMResult, str], T]
 
@@ -198,7 +199,11 @@ class SymbolicPlanner:
             try:
                 policies.append(m.verifier.spec.policy(raw, m.vocabulary))
             except RuleError as e:
-                raise RuleError(f"on {m.label}: {e}" if len(ep.members) > 1 else str(e)) from e
+                text = str(e)
+                if strict:       # the parser knows every name; do not offer the withheld ones in the re-ask
+                    text = ALLOWED_NAMES.sub(lambda found: found.group(1) + ", ".join(
+                        n for n in found.group(2).split(", ") if n not in strict["hide"]), text)
+                raise RuleError(f"on {m.label}: {text}" if len(ep.members) > 1 else text) from e
         return policies
 
     def _ask(self, ep: Episode, prompt: str, attempt: int, mode: str) -> Steps[Answer]:

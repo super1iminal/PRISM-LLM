@@ -54,6 +54,12 @@ def test_what_conditions_may_name(base, arm):
         assert accepted(condition) == (arm == XY)
     for condition in ("x = 3", "obs_idx = 2", "closer", "!wall", "hazard"):
         assert not accepted(condition)
+    # what the re-ask offers instead of an unknown name: only names this arm accepts
+    with pytest.raises(RuleError) as error:
+        planner._parse(ep, [("closer", "right")])
+    names = str(error.value).split("allowed names: ")[1].split(", ")
+    assert {"g1", "g2", "obs_idx"} <= set(names)
+    assert all((n in names) == (arm == XY) for n in ("x", "y", "N", "G1R"))
 
 
 @needs_prism
