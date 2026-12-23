@@ -46,6 +46,9 @@ class Prompts:
         prompt = self.config.prompt
         strict = self.strict([instance])
         hide = strict["hide"] if strict else set()
+        features_hidden = bool(self.config.rules.extended and spec.features and not vocabulary.features)
+        note = (self.domain.no_features_note(instance, bool(strict)) if features_hidden
+                else strict["note"] if strict else "")
         compact = prompt.compact and self.domain.has_template("description_compact.md.j2")
         return {
             "description": (self.domain.render("description_compact.md.j2", instance).strip() if compact
@@ -59,10 +62,11 @@ class Prompts:
             "actions": spec.actions,
             "requirements": spec.requirements,
             "constants": [c for c in vocabulary.constants if c.name not in hide],
-            **({"strict_note": strict["note"]} if strict and strict["note"] and not vocabulary.literal_vars else {}),
+            **({"strict_note": note} if note and not vocabulary.literal_vars else {}),
             **({"worst_case": True, "worst_case_notes": self.domain.worst_case_notes(instance)}
                if prompt.worst_case else {}),
             "features": vocabulary.features,
+            **({"features_hidden": True} if features_hidden else {}),   # the domain has some, the run hides them all
             "any_action": vocabulary.allow_any,
             "general": vocabulary.general,
             **({"literal_vars": list(vocabulary.literal_vars)} if vocabulary.literal_vars else {}),

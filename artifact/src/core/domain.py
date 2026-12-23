@@ -169,6 +169,11 @@ class Domain:
         subtracted (`1 + 1`); `note`, a sentence for the prompt saying what is withheld and why. By default nothing."""
         return {"hide": [], "literal_sums": True, "note": ""}
 
+    def no_features_note(self, instance: Instance, strict: bool) -> str:
+        """The prompt's note where a run hides every feature (`rules.hidden_features`), with or without `rules.strict`:
+        it may not name features. By default `strict`'s note, which a domain with features overrides."""
+        return self.strict(instance)["note"] if strict else ""
+
     def fast_checker(self, instance: Instance, config, vocabulary) -> Optional[Any]:
         """Fast exact checker of `instance` for rule lists parsed with `vocabulary` (`planner.repair`,
         `planner.pick: candidates`): its `worst(rules, order=None)` gives each requirement's worst-case value of the

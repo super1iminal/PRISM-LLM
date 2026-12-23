@@ -111,6 +111,29 @@ def test_words_and_compact_describe_states_risks_and_grids_plainly(grids):
     assert "loses seq_1_before_2" not in second
 
 
+ALL_FEATURES = "[wall, hazard, risky, toward, closer, patrol, early, obstacle]"
+
+
+@needs_prism
+@pytest.mark.parametrize("strict", ["true", "false"])
+def test_with_every_feature_hidden_no_prompt_mentions_features(grids, strict):
+    """`rules.hidden_features` with every feature (port_*_history_novocab*): the prompts name what conditions can still
+    use and say nothing of features, in the instructions or in what each action does at a failure."""
+    options = [f"rules.hidden_features={ALL_FEATURES}", f"rules.strict={strict}", "prompt.generality=true",
+               "prompt.examples=false", "feedback.history=true", "feedback.words=true", "prompt.compact=true"]
+    result, llm = solve(grids, [RIGHT, RIGHT], 2, *options)
+    assert [it["mode"] for it in result["iterations"]] == ["initial", "revise"]
+    for prompt in llm.prompts:
+        assert "feature" not in prompt.lower()
+        assert "Write `obs_idx = 1 + 1` for phase 2." in prompt
+        assert ("use only the state variables above, and do not single out an instance or a place in it.\n" in prompt
+                ) == (strict == "true")
+        assert ("use the named constants, and do not single out" in prompt and "- `x` (" in prompt) == (strict == "false")
+        assert ("they must work from the goal flags and the obstacle's phase alone" in prompt) == (strict == "true")
+    assert "down: risk: enters a later goal early 0.70; collision 0.15" in llm.prompts[1]
+    assert "right: no immediate risk" in llm.prompts[1] or "up: no immediate risk" in llm.prompts[1]
+
+
 @needs_prism
 def test_retry_always_resamples_the_initial_prompt_with_failures_feedback(grids):
     """`planner.retry: always` (port_*_resample, the control for the feedback): every round sends the initial prompt
