@@ -31,7 +31,8 @@ def run_state(run: Path, sets: int) -> str:
     if wall["failed_requests"]:
         return f"NOT CLEAN: {wall['failed_requests']} failed requests"
     n = len(list((run / "outputs").glob("sample_*.json")))
-    return f"ok, {wall['elapsed_s']:.0f} s" if n == sets else f"{n} of {sets} TRAINING SETS"
+    took = f"{wall['elapsed_s']:.0f} s" if wall["elapsed_s"] is not None else "no total time: see wall.json's note"
+    return f"ok, {took}" if n == sets else f"{n} of {sets} TRAINING SETS"
 
 
 def checks_state(path: Path, expected: int) -> str:
