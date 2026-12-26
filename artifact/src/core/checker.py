@@ -30,6 +30,7 @@ from core.explicit import ExplicitMDP, Model, _build, masked_part
 MAX_AUTOMATON = 1000          # automaton states before a formula counts as unsupported
 MAX_POLICY_ITERS = 1000
 IMPROVE = 1e-12               # policy iteration switches an action only on a strict improvement by more than this
+ROUNDING = 1e-9               # differences up to this between policies that repeat are the linear solver's rounding
 
 # ---------------------------------------------------------------- formulas
 
@@ -354,6 +355,7 @@ def reach(model: Model, target: np.ndarray, maximize: bool) -> np.ndarray:
     solve = np.flatnonzero(~target & ~zero)
     if not solve.size:
         return V
+    seen = set()            # a policy that comes back would repeat for ever: its "improvements" are rounding between ties
     for _ in range(MAX_POLICY_ITERS):
         P = M[act[solve]]
         fixed = V.copy()
@@ -367,6 +369,9 @@ def reach(model: Model, target: np.ndarray, maximize: bool) -> np.ndarray:
         better[target | zero] = False
         if not better.any():
             return V
+        if act.tobytes() in seen and np.abs(best - cur)[better].max() <= ROUNDING:
+            return V
+        seen.add(act.tobytes())
         act[better] = arg[better]
     raise RuntimeError(f"policy iteration did not converge in {MAX_POLICY_ITERS} iterations")
 

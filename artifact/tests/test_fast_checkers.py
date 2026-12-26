@@ -113,3 +113,17 @@ def test_reach_is_exact_on_end_components():
     target = np.array([False, False, True, False])
     assert reach(m, target, maximize=True).tolist() == pytest.approx([1.0, 1.0, 1.0, 0.0], abs=1e-12)
     assert reach(m, target, maximize=False).tolist() == pytest.approx([0.0, 0.0, 1.0, 0.0], abs=1e-12)
+
+
+def test_reach_stops_when_rounding_makes_equal_choices_trade_places(monkeypatch):
+    """Where choices tie, the solver's rounding can make each look better than the other in turn, so the same policies
+    come back for ever; the first repeat ends the iteration with their common value. Here every tie counts as an
+    improvement."""
+    # state 0: two choices, each reaching 2 (the target) or 3 with 1/2; state 1 the same through a self-loop
+    model = _build(4, np.array([0, 0, 1, 2, 3]), np.array([0, 1, 0, -1, -1]), np.array([0, 0, 1, 1, 2, 2, 2, 3, 4]),
+                   np.array([2, 3, 2, 3, 1, 2, 3, 2, 3]), np.array([.5, .5, .5, .5, .5, .25, .25, 1.0, 1.0]), {}, 0)
+    target = np.array([False, False, True, False])
+    usual = [reach(model, target, maximize) for maximize in (True, False)]
+    monkeypatch.setattr("core.checker.IMPROVE", -1e-12)
+    for maximize, V in zip((True, False), usual):
+        assert reach(model, target, maximize) == pytest.approx(V, abs=1e-12) and V[0] == V[1] == 0.5
