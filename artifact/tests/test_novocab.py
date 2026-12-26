@@ -60,6 +60,20 @@ def test_what_conditions_may_name(base, arm):
     names = str(error.value).split("allowed names: ")[1].split(", ")
     assert {"g1", "g2", "obs_idx"} <= set(names)
     assert all((n in names) == (arm == XY) for n in ("x", "y", "N", "G1R"))
+    # and instead of a number: no feature in either arm, the named constants only with coordinates
+    with pytest.raises(RuleError, match="number 2 is not allowed") as error:
+        planner._parse(ep, [("obs_idx = 2", "right")])
+    text = str(error.value)
+    assert "feature" not in text and "obs_idx = 1 + 1" in text and ("named constants (N, G1R" in text) == (arm == XY)
+
+
+def test_the_base_condition_keeps_its_message():
+    cfg = load_config("port_ts_history")
+    domain = load_domain(cfg.domain.name, cfg.domain.visible_extra)
+    target = training_sets(domain.load_instances(cfg.domain.dataset), cfg.run.train_sets)[0]
+    planner = SymbolicPlanner(domain, FakeBackend(lambda task: answer()), cfg, runner=object())
+    with pytest.raises(RuleError, match=r"use the named constants \(N, G1R.*\) or the features instead$"):
+        planner._parse(planner._episode(target, lambda text: None), [("obs_idx = 2", "right")])
 
 
 @needs_prism

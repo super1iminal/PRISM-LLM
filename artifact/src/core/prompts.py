@@ -41,12 +41,16 @@ class Prompts:
         return {"hide": set().union(*(p["hide"] for p in parts)), "literal_sums": all(p["literal_sums"] for p in parts),
                 "note": parts[0]["note"]}
 
+    def features_hidden(self, spec: Spec, vocabulary: Vocabulary) -> bool:
+        """Whether the domain has features and the run hides them all."""
+        return bool(self.config.rules.extended and spec.features and not vocabulary.features)
+
     def context(self, instance: Instance, spec: Spec, vocabulary: Vocabulary) -> Dict[str, Any]:
         """The context every template of one instance shares: the problem, the vocabulary, the prompt options."""
         prompt = self.config.prompt
         strict = self.strict([instance])
         hide = strict["hide"] if strict else set()
-        features_hidden = bool(self.config.rules.extended and spec.features and not vocabulary.features)
+        features_hidden = self.features_hidden(spec, vocabulary)
         note = (self.domain.no_features_note(instance, bool(strict)) if features_hidden
                 else strict["note"] if strict else "")
         compact = prompt.compact and self.domain.has_template("description_compact.md.j2")
