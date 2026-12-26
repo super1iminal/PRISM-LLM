@@ -12,11 +12,13 @@
 #   CORES=20 bash cluster/revision.sh run novocab                # any of 1-5, here, on 20 cores
 #   BASES=port_ts_history bash cluster/revision.sh run novocab   # half of 3-5; the other half can run elsewhere
 #   REPEATS=2 BASES=port_ts_history bash cluster/revision.sh run novocab   # one repeat, so each can have its own session
+#   ARMS=_novocab_xy ...                        # one of the two conditions of each base
 #   bash cluster/revision.sh stop               # stop what `run` started on this machine
 #   bash cluster/revision.sh status             # what is there, what is missing (also on your machine, after pull.sh)
 #
 # 1-3 need OPENROUTER_API_KEY in this shell. AFTER=<job ids or a Slurm dependency> chains a job (submit.sh --after).
-# Submitting a step again is safe: clean finished runs and finished checks are skipped, unfinished ones started over;
+# Submitting a step again is safe: clean finished runs and finished checks are skipped, unfinished ones started over
+# (what they had is kept in out/results/interrupted/);
 # a run with failed LLM requests is reported, and has to be deleted first.
 #
 # Sizes: weak lists mix slowly, and the no-coordinates arm writes many. One PRISM check of such a list takes minutes (a
@@ -27,7 +29,7 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/config.sh"
 export BASES=${BASES:-port_ts_history port_fam_history} REPEATS=${REPEATS:-1 2 3}
-ARMS="_novocab _novocab_xy"
+export ARMS=${ARMS:-_novocab _novocab_xy}
 TIMED=out/results/timing/port_fam_history/seed_none_1        # beside core/port_fam_history/seed_none_1, never over it
 run_here=0; [ "${1:-}" = run ] && { run_here=1; shift; }
 what=${1:?usage: revision.sh [run] smoke|seed-timing|novocab|certify|certify-sealed|status|stop [--dry]}
@@ -94,12 +96,18 @@ cores=${SLURM_CPUS_PER_TASK:-8}
 export RUNS_AT_ONCE=$(( cores / 9 < 2 ? 2 : cores / 9 > 4 ? 4 : cores / 9 ))          # Fir's 36 cores: 4 runs, 32 slots
 export SLOTS=$(( cores * 8 / 9 > 8 ? cores * 8 / 9 : 8 ))
 export CHAINS_AT_ONCE=$(( 32 / RUNS_AT_ONCE ))                                        # of each run: 32 in all
+set_aside() {                     # set_aside <run dir>: keep what is there; run_ablation.py would delete it
+    [ -d "$1" ] || return 0
+    local to=out/results/interrupted/$(basename "$(dirname "$1")")/$(basename "$1")_$(date +%Y%m%d-%H%M%S)
+    mkdir -p "$(dirname "$to")" && mv "$1" "$to" && echo "kept the earlier $1 in $to"
+}
 one_run() {                       # one_run <condition> <repeat>: timed; its output goes to the job's record
     local run=out/results/ablations/$1/seed_none_$2
     if [ -f "$run/SYMBOLIC_results.parquet" ]; then
         grep -qs '"failed_requests": 0' "$run/wall.json" && { echo "$1 $2: finished already"; return 0; }
         echo "$1 $2: finished but not clean (failed LLM requests or no wall.json): delete artifact/$run first"; return 1
     fi
+    set_aside "$run" || return 1
     python ../cluster/jobs/timed_run.py "$1" --repeat "$2" --set "run.workers=$CHAINS_AT_ONCE" --set "prism.max_concurrent=$SLOTS" \
         > "$JOB_DIR/$1_$2.log" 2>&1
     local code=$?
@@ -108,7 +116,7 @@ one_run() {                       # one_run <condition> <repeat>: timed; its out
 }
 smoke_run() {                     # smoke_run <condition>: one training set, one chain, two rounds, a short repair
     local out=out/results/smoke/revision
-    rm -rf "$out/$1"
+    set_aside "$out/$1/seed_none_1" || return 1
     python ../cluster/jobs/timed_run.py "$1" --out-root "$out" --set "run.train_sets=[[0, 4, 8]]" \
         --set planner.chains=1 --set planner.max_rounds=2 --set planner.repair=5 --set planner.repair_tries=20 \
         > "$JOB_DIR/$1.log" 2>&1 &&
@@ -117,7 +125,7 @@ smoke_run() {                     # smoke_run <condition>: one training set, one
     echo "$1: $([ $code = 0 ] && echo PASSED || echo "FAILED, see $JOB_DIR/$1.log")"
     return $code
 }
-export -f one_run smoke_run
+export -f set_aside one_run smoke_run
 if [ $run_here = 1 ] && [ "$what" != status ] && [ -n "$(our_jobs)" ]; then
     echo "a step is already running here; wait for it, or stop it:"; our_jobs; exit 1
 fi
@@ -159,6 +167,7 @@ in-job-smoke)
     [ $status = 0 ] && echo "REVISION SMOKE PASSED" || echo "REVISION SMOKE FAILED"
     exit $status ;;
 in-job-seed-timing)
+    [ -f "$TIMED/SYMBOLIC_results.parquet" ] || set_aside "$TIMED"
     RUNS_AT_ONCE=1 python ../cluster/jobs/timed_run.py port_fam_history --repeat 1 --out-root "${TIMED%/*/*}" \
         --determinize ;;
 in-job-novocab)
