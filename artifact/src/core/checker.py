@@ -30,7 +30,7 @@ from core.explicit import ExplicitMDP, Model, _build, masked_part
 MAX_AUTOMATON = 1000          # automaton states before a formula counts as unsupported
 MAX_POLICY_ITERS = 1000
 IMPROVE = 1e-12               # policy iteration switches an action only on a strict improvement by more than this
-ROUNDING = 1e-9               # differences up to this between policies that repeat are the linear solver's rounding
+ROUNDING = 1e-9               # policies that repeat with improvements up to this are ties
 
 # ---------------------------------------------------------------- formulas
 
@@ -327,9 +327,32 @@ def _best(model: Model, Q: np.ndarray, maximize: bool) -> Tuple[np.ndarray, np.n
     return best, hit[first]
 
 
+def _absorbed(P: np.ndarray, goal: np.ndarray, lost: np.ndarray) -> np.ndarray:
+    """Per state of a Markov chain: the probability of ending in the goal, given the probabilities of moving to the
+    other states (`P`), straight to the goal and straight to where it is out of reach. Grassmann-Taksar-Heyman
+    elimination: it never subtracts, so it stays accurate where the chain leaves some states so slowly that
+    `I - P` is singular to working precision."""
+    P, goal, lost = P.copy(), goal.copy(), lost.copy()
+    n = len(goal)
+    out = np.zeros(n)
+    for k in range(n - 1, -1, -1):              # remove state k: whoever moves there moves on as k does
+        out[k] = P[k, :k].sum() + goal[k] + lost[k]
+        into = np.flatnonzero(P[:k, k])
+        if out[k] > 0 and into.size:
+            share, to = P[into, k] / out[k], np.flatnonzero(P[k, :k])
+            P[np.ix_(into, to)] += np.outer(share, P[k, to])
+            goal[into] += share * goal[k]
+            lost[into] += share * lost[k]
+    V = np.zeros(n)
+    for k in range(n):
+        if out[k] > 0:
+            V[k] = (goal[k] + P[k, :k] @ V[:k]) / out[k]
+    return V
+
+
 def reach(model: Model, target: np.ndarray, maximize: bool) -> np.ndarray:
     """Per state: the maximum (or minimum) over schedulers of the probability of reaching `target`, exactly (up to the
-    linear solver's rounding)."""
+    linear solver's rounding; where that is too coarse to order the policies, `_absorbed` solves them)."""
     S, M = model.S, model.matrix
     if maximize:            # Prob0A, and an attractor strategy: a choice one step closer to `target`
         act = np.full(S, -1, dtype=np.int64)
@@ -355,13 +378,16 @@ def reach(model: Model, target: np.ndarray, maximize: bool) -> np.ndarray:
     solve = np.flatnonzero(~target & ~zero)
     if not solve.size:
         return V
-    seen = set()            # a policy that comes back would repeat for ever: its "improvements" are rounding between ties
+    first, seen, accurate = act.copy(), set(), False
     for _ in range(MAX_POLICY_ITERS):
         P = M[act[solve]]
-        fixed = V.copy()
-        fixed[solve] = 0.0
-        A = sp.identity(solve.size, format="csc") - P[:, solve].tocsc()
-        V[solve] = np.atleast_1d(spsolve(A, P @ fixed))
+        if accurate:
+            V[solve] = _absorbed(P[:, solve].toarray(), P @ target.astype(float), P @ zero.astype(float))
+        else:
+            fixed = V.copy()
+            fixed[solve] = 0.0
+            A = sp.identity(solve.size, format="csc") - P[:, solve].tocsc()
+            V[solve] = np.atleast_1d(spsolve(A, P @ fixed))
         Q = M @ V
         best, arg = _best(model, Q, maximize)
         cur = Q[act]
@@ -369,8 +395,11 @@ def reach(model: Model, target: np.ndarray, maximize: bool) -> np.ndarray:
         better[target | zero] = False
         if not better.any():
             return V
-        if act.tobytes() in seen and np.abs(best - cur)[better].max() <= ROUNDING:
-            return V
+        if act.tobytes() in seen:       # it would repeat for ever: the "improvements" are the solver's errors
+            if accurate or np.abs(best - cur)[better].max() <= ROUNDING:
+                return V                # ties
+            act, seen, accurate = first.copy(), set(), True
+            continue
         seen.add(act.tobytes())
         act[better] = arg[better]
     raise RuntimeError(f"policy iteration did not converge in {MAX_POLICY_ITERS} iterations")

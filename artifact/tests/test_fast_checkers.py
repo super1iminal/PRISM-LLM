@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from config import load_config
-from core.checker import Objective, parse, reach, supported
+from core.checker import Objective, _absorbed, parse, reach, supported
 from core.domain import Instance, load_domain
 from core.explicit import _build
 from core.rules import fixed_order
@@ -127,3 +127,16 @@ def test_reach_stops_when_rounding_makes_equal_choices_trade_places(monkeypatch)
     monkeypatch.setattr("core.checker.IMPROVE", -1e-12)
     for maximize, V in zip((True, False), usual):
         assert reach(model, target, maximize) == pytest.approx(V, abs=1e-12) and V[0] == V[1] == 0.5
+
+
+@pytest.mark.parametrize("leak", [1e-6, 1e-14, 1e-19])
+def test_reach_is_accurate_where_the_chain_hardly_leaves_a_loop(leak):
+    """States 0 and 1 pass each other the turn and leave with probability `leak`, 3 times in 4 from state 0 to the
+    goal (2), else to the trap (3); state 1's other choice is the same move. The value is 3/4 however small the leak,
+    but the linear system is then singular to working precision."""
+    model = _build(4, np.array([0, 1, 1, 2, 3]), np.full(5, -1), np.array([0, 0, 0, 1, 2, 3, 4]),
+                   np.array([1, 2, 3, 0, 0, 2, 3]), np.array([1 - leak, leak * .75, leak * .25, 1., 1., 1., 1.]), {}, 0)
+    P = np.array([[0, 1 - leak], [1., 0]])
+    assert _absorbed(P, np.array([leak * .75, 0]), np.array([leak * .25, 0])) == pytest.approx([.75, .75], abs=1e-14)
+    if leak == 1e-6:
+        assert reach(model, np.array([0, 0, 1, 0], dtype=bool), True)[:2] == pytest.approx([.75, .75], abs=1e-9)
