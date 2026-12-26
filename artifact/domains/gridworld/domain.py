@@ -104,6 +104,12 @@ class GridWorld(Domain):
                         "obstacle's phase alone, which is what makes them carry over to every instance. Write "
                         "`obs_idx = 1 + 1` for phase 2."}
 
+    def no_features_note(self, instance: Instance, strict: bool) -> str:
+        """`strict`'s note without the features; without `strict`, only how to write the obstacle's later phases."""
+        withheld = ("The agent's coordinates (`x`, `y`) and the grid size and goal positions (`N`, `G1R`, ...) are not "
+                    "available to the rules: they must work from the goal flags and the obstacle's phase alone. ")
+        return (withheld if strict else "") + "Write `obs_idx = 1 + 1` for phase 2."
+
     def repair_literals(self, instance: Instance, vocabulary) -> List[str]:
         """The default (flags, features and their negations) and, if the obstacle's phase is visible, each phase."""
         out = super().repair_literals(instance, vocabulary)

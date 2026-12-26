@@ -100,7 +100,7 @@ def action_lines(verifier: PolicyVerifier, v: Verification, s: int, lost: Dict[s
     """Per policy action at state `s` of the rules' model: the action features true for it, and its one-step risk on
     the bare model (`loses r with p`, requirements with equal chances together, or with `words` (requirement name ->
     what losing it means, `feedback.words`) those words; `changes nothing` for a choice whose every outcome is the
-    state itself)."""
+    state itself). Without `feature_names` (every action feature hidden), nothing is said of features."""
     _, _, bare = verifier.optimum()
     i = bare_index.get(v.result.states[s])
     valuation = verifier.policy_valuation(v.result, s)
@@ -109,7 +109,7 @@ def action_lines(verifier: PolicyVerifier, v: Verification, s: int, lost: Dict[s
     for a in verifier.spec.actions:
         held = [f for f in feature_names if values[(f, a)] is True] + \
                [f"{f}={values[(f, a)]}" for f in feature_names if not isinstance(values[(f, a)], bool)]
-        text = f"[{', '.join(held) or 'no feature true'}]"
+        text = f"[{', '.join(held) or 'no feature true'}]" if feature_names else ""
         choices = [c for c in bare.choices[i] if c.action == a] if i is not None else []
         if choices:
             c = choices[0]
@@ -129,7 +129,7 @@ def action_lines(verifier: PolicyVerifier, v: Verification, s: int, lost: Dict[s
                     if plain:
                         parts.append(f"loses {', '.join(plain)} {p:.2f}")
                 text += " risk: " + "; ".join(parts)
-        out.append((a, text))
+        out.append((a, text.strip() or "no immediate risk"))
     return out
 
 

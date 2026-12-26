@@ -2,6 +2,7 @@
 import logging
 import re
 import shutil
+import subprocess
 
 import pytest
 
@@ -118,20 +119,24 @@ def test_joint_query_is_cached_for_the_kept_policy(tiny_grid, monkeypatch):
     assert [it["improved"] for it in result["iterations"]] == [True, False, False]
 
 
+@pytest.mark.parametrize("error,reason", [(PrismError("injected failure\ndetails"), "injected failure"),
+                                          (subprocess.TimeoutExpired(["prism"], 900.0), "PRISM timed out after 900 s")])
 @pytest.mark.parametrize("answers,kept_rules", [([LEFT], 0), ([PRE_G1, PRE_G1], 2)])
-def test_prism_failure_scores_the_round_without_losing_the_instance(tiny_grid, monkeypatch, answers, kept_rules):
-    """The first candidate PRISM fails on counts as the empty policy, or as the kept one when extending."""
+def test_prism_failure_scores_the_round_without_losing_the_instance(tiny_grid, monkeypatch, answers, kept_rules, error,
+                                                                    reason):
+    """The first candidate PRISM fails on, or takes too long for, counts as the empty policy, or as the kept one when
+    extending."""
     original, failed = PolicyVerifier.verify_steps, []
 
     def verify(self, policy, analysis=True, runner=None):
         if len(policy.rules) > kept_rules and not failed:
             failed.append(policy)
-            raise PrismError("injected failure\ndetails")
+            raise error
         return (yield from original(self, policy, analysis, runner))
     monkeypatch.setattr(PolicyVerifier, "verify_steps", verify)
     result, _ = solve(tiny_grid, answers, len(answers))
     last = result["iterations"][-1]
-    assert failed and last["invalid_answers"] == ["verification failed: injected failure"]
+    assert failed and last["invalid_answers"] == [f"verification failed: {reason}"]
     assert last["num_rules"] == kept_rules
 
 
