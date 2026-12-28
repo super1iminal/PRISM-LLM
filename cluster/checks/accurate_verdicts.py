@@ -1,12 +1,14 @@
-"""The validation verdicts of the no-vocabulary runs, and of the stored runs they are compared with, checked again.
+"""The verdicts of the no-vocabulary runs, and of the stored runs they are compared with, checked again.
 
 src/recertify.py takes linear programming's answer where interval iteration does not converge. PRISM's LP works in
 doubles: under weak lists the agent can circle for 2^30 steps and more, and it then returns values that are off by up
 to 1. Here every checked list's worst case is solved by the fast checker with the elimination that never subtracts
-(core/checker.py, `_absorbed`) from the start. Reads the runs and the validation instances; no LLM, no sealed target.
+(core/checker.py, `_absorbed`) from the start. No LLM. The validation targets; with --sealed the sealed ones, and only
+checks that src/recertify.py has already made.
 
-Run from artifact/:   python ../cluster/checks/accurate_verdicts.py [--workers 12]
-Writes out/cluster/accurate_verdicts.csv: per check PRISM's outcome, solver and margin, the outcome and margin found
+Run from artifact/:   python ../cluster/checks/accurate_verdicts.py [--sealed] [--workers 12]
+Writes out/cluster/accurate_verdicts.csv (accurate_verdicts_sealed.csv): per check PRISM's outcome, solver and
+margin, the outcome and margin found
 here, and the requirement whose value differs most.
 """
 import argparse
@@ -25,7 +27,13 @@ from transfer import RULES                          # noqa: E402
 
 RESULTS = Path("out/results")
 OUT = Path("out/cluster/accurate_verdicts.csv")
-DATA = {"port_ts_history": "grid_20_large", "port_fam_history": "families_v0"}
+DATA = {False: {"port_ts_history": "grid_20_large", "port_fam_history": "families_v0"},           # sealed: no, yes
+        True: {"port_ts_history": "grid_test_large", "port_fam_history": "families_v0"}}
+
+
+def verdicts(run: Path, base: str, rules: str, sealed: bool) -> Path:
+    """The CSV with PRISM's verdicts."""
+    return run / f"transfer_{'sealed' if sealed else 'exact'}_{DATA[sealed][base]}{RULES[rules][1]}.csv"
 
 
 def always_accurate() -> None:
@@ -39,14 +47,13 @@ def always_accurate() -> None:
 
 def check(job) -> list:
     """One target against every list of one run: a row per list."""
-    run, base, rules, target = job
+    run, base, rules, sealed, target = job
     always_accurate()
     cfg = load_config(run.parent.name)
     domain = load_domain(cfg.domain.name, cfg.domain.visible_extra)
-    loader, suffix = RULES[rules]
-    lists = {str(k): v for k, v in loader(run).items()}
-    prism = pd.read_csv(run / f"transfer_exact_{DATA[base]}{suffix}.csv")
-    instance = domain.load_instances(DATA[base] + ".csv")[target]
+    lists = {str(k): v for k, v in RULES[rules][0](run).items()}
+    prism = pd.read_csv(verdicts(run, base, rules, sealed))
+    instance = next(i for i in domain.load_instances(DATA[sealed][base] + ".csv") if int(i.id) == target)
     spec = domain.spec(instance)
     fast, rows = domain.fast_checker(instance, cfg, spec.vocabulary(cfg.rules)), []
     for r in prism[prism.target == target].itertuples():
@@ -66,19 +73,21 @@ def check(job) -> list:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--sealed", action="store_true", help="the sealed targets' verdicts instead of the validation ones")
     p.add_argument("--workers", type=int, default=12)
     a = p.parse_args()
+    out = OUT.with_stem(OUT.stem + "_sealed") if a.sealed else OUT
     jobs = []
-    for base, stem in DATA.items():
+    for base in DATA[a.sealed]:
         for run in sorted([*RESULTS.glob(f"core/{base}/seed_none_*"), *RESULTS.glob(f"ablations/{base}_novocab*/seed_none_*")]):
             for rules in ("determinized", "final"):
-                targets = pd.read_csv(run / f"transfer_exact_{stem}{RULES[rules][1]}.csv").target.unique()
-                jobs += [(run, base, rules, int(t)) for t in targets]
+                targets = pd.read_csv(verdicts(run, base, rules, a.sealed)).target.unique()
+                jobs += [(run, base, rules, a.sealed, int(t)) for t in targets]
     with ProcessPoolExecutor(a.workers) as pool:
         df = pd.DataFrame([row for rows in pool.map(check, jobs, chunksize=4) for row in rows])
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    df.sort_values(["condition", "repeat", "lists", "source", "target"]).to_csv(OUT, index=False)
-    print(f"{OUT}: {len(df)} checks, PRISM wrong on {((df.prism_outcome == 'certified') != (df.outcome == 'certified')).sum()}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    df.sort_values(["condition", "repeat", "lists", "source", "target"]).to_csv(out, index=False)
+    print(f"{out}: {len(df)} checks, PRISM wrong on {((df.prism_outcome == 'certified') != (df.outcome == 'certified')).sum()}")
     own = df[df.own].assign(prism=lambda d: d.prism_outcome == "certified", here=lambda d: d.outcome == "certified")
     print(own.groupby(["condition", "lists"]).agg(checks=("here", "size"), prism=("prism", "sum"), here=("here", "sum")))
 
